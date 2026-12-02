@@ -25,16 +25,16 @@ export function newestModels<T extends { id: string }>(models: T[], eligible: (m
 export interface ReviewedAudioModel { id: string; label: string; note: string; deprecated?: boolean }
 
 // Reviewed labels and notes, checked against official documentation and the public
-// API schema on 2026-11-01. Live schema discovery decides which IDs exist.
+// API schema on 2026-12-02. Live schema discovery decides which IDs exist.
 export const REVIEWED_AUDIO_MODELS: Record<AudioModelKind, ReviewedAudioModel[]> = {
   effect: [
-    { id: 'eleven_text_to_sound_v3', label: 'Sound Effects v3', note: 'Newest model. ElevenLabs limits access by account and region; an automatic Latest request rejected for model access falls back to the next model.' },
-    { id: 'eleven_text_to_sound_v2', label: 'Sound Effects v2', note: 'Previous model and the provider API default; broadly available.' }
+    { id: 'eleven_text_to_sound_v3', label: 'Sound Effects v3', note: 'Available to every workspace. Better adherence to ordered effects and prompts with musical or vocal sounds.' },
+    { id: 'eleven_text_to_sound_v2', label: 'Sound Effects v2', note: 'ElevenLabs retires this model on March 1, 2027. Choose Sound Effects v3 or Latest.', deprecated: true }
   ],
   music: [
     { id: 'music_v2_5', label: 'Music v2.5', note: 'Strongest prompt adherence and audio quality of the reviewed models.' },
     { id: 'music_v2', label: 'Music v2', note: 'Long-form sections, mid-track transitions, dense vocal delivery.' },
-    { id: 'music_v1', label: 'Music v1', note: 'Deprecated by ElevenLabs; narrower control than v2.', deprecated: true }
+    { id: 'music_v1', label: 'Music v1', note: 'ElevenLabs retires this model on January 31, 2027. Choose Music v2.5 or Latest.', deprecated: true }
   ]
 };
 

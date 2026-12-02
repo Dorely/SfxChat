@@ -1,5 +1,21 @@
 # Source provenance
 
+## ElevenLabs model and usage review (2026-12-02)
+
+Compared the [December changelog](https://elevenlabs.io/docs/changelog),
+[model overview](https://elevenlabs.io/docs/overview/models), and
+[public API schema](https://api.elevenlabs.io/openapi.json) with SfxChat's three
+REST adapters. The [SFX rollout](https://elevenlabs.io/docs/changelog/2026/11/2),
+[retirement notice](https://elevenlabs.io/docs/changelog/2026/11/16), and
+[v4 length increase](https://elevenlabs.io/docs/changelog/2026/11/23) supply
+release-specific changes. Rechecked the current [SFX guide](https://elevenlabs.io/docs/overview/capabilities/sound-effects),
+[Music prompting guide](https://elevenlabs.io/docs/overview/capabilities/music/best-practices),
+[TTS prompting guide](https://elevenlabs.io/docs/overview/capabilities/text-to-speech/best-practices),
+[provider errors](https://elevenlabs.io/docs/eleven-api/resources/errors),
+[API pricing](https://elevenlabs.io/pricing/api), and [terms](https://elevenlabs.io/terms-of-use).
+The app uses direct REST. SDK and vendored skill snapshots remain as historical sources.
+Account rates and media rights depend on the applicable terms and plan.
+
 The 2026-10-13 local workstation uses pinned js-synthesizer 1.13.0 / FluidSynth
 2.4.6 Emscripten sources and runtime hashes under
 [third-party/wasm-synthesis](../third-party/wasm-synthesis/README.md). Original

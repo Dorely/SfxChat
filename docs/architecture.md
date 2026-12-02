@@ -568,11 +568,13 @@ models are not eligible.
   serves UI, assistant, CLI and MCP. Effects accept an optional per-request `model`; music
   provider entries save `"latest"` by default and requests may pin `model` for one
   generation. Pinned IDs are checked against the catalog at admission.
-- Automatic effect/music requests resolve at dispatch. A definite 400/403/404/422 refusal
-  of the model itself (for example SFX v3's account/region limit) marks that model
-  refused for the key fingerprint for this run and tries the next newest, at most three
-  models; such refusals generate and bill nothing. Pinned requests never fall back. The
-  asset's provenance records the model actually used, and diagnostics record each refusal.
+- Automatic effect/music requests resolve at dispatch. SfxChat combines schema
+  deprecations with the reviewed retirement notices. A structured refusal of the
+  model itself can move an automatic request to the next eligible model, with at
+  most three attempts. Models skipped after a refusal are marked for the key
+  fingerprint for this run. When no eligible model remains, the catalog returns
+  `latestModel:null` and automatic generation fails. Exact pins keep one attempt.
+  Asset provenance records the model used.
 
 `shared/voice-models.ts` owns reviewed prompting/control profiles rather than ElevenLabs
 availability. v4, v3, Multilingual v2, Flash v2/v2.5 and deprecated Turbo have distinct
@@ -582,6 +584,9 @@ or markup claims and a conservative 10,000-character bound. A smaller live chara
 limit always wins; deprecated free/subscriber limit fields are ignored. Model metadata
 is provider data, not an instruction source. Admission and dispatch check the catalog
 and shared controls before synthesis; an absent saved model fails without replacement.
+Eleven v4 accepts up to 100,000 characters and uses a 128 MiB cap for the original MP3.
+For compatible fine-tuned Professional Voice Clones it uses the provider's saved
+Clone Strength. The app keeps the existing local decode bounds and request deadline.
 Settings, Playground and inspector share the refreshing picker. Model switches remove
 incompatible numeric controls but leave the prepared script for deliberate editing.
 The canonical skill reference provides the fuller model-specific workflows and MCP

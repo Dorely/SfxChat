@@ -1,3 +1,22 @@
+# ElevenLabs model refresh (2026-12-02)
+
+- Windows `npm run typecheck` and `npm run build` passed. WSL Ubuntu x64
+  `npm run typecheck` and `npm run dev:browser` also passed.
+- The installed Windows app used its saved key to refresh the authenticated TTS
+  roster. It reported Eleven v4 as Latest. The updated app's public schema discovery
+  returned SFX v3 and Music v2.5 as Latest and marked SFX v2 and Music v1 deprecated.
+- In the WSL browser Playground, Latest showed SFX v3, selecting SFX v2 showed its
+  retirement notice, and the reviewed v4 profile showed the 100,000-character
+  bound. Music Settings showed Music v2.5 as Latest and the Music v1 retirement
+  notice. The WSL profile had no provider key. The browser tab and development host
+  were closed after verification.
+- Local checks accepted 100,000 Unicode code points in both script fields and
+  rejected 100,001. They also checked a smaller live-model bound, the existing
+  v3 limit, unsupported v4 speed, and automatic candidates after a recorded
+  model refusal. Music may fall back to v2. SFX stops when v3 is unavailable.
+- No paid audio was generated. Windows installer launch, authenticated v4
+  synthesis at the new limit, and long-file playback and editing were unverified.
+
 # Local releases without hosted CI (2026-11-14)
 
 Removed the GitHub Actions workflow; `npm run release` now builds and publishes from the

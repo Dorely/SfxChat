@@ -141,7 +141,8 @@ export class WorkbenchService {
     const input: MusicGenerationInput = { ...parsed, kind: 'music', providerId: target.id };
     const jobs = await this.queueCandidates(conversationId, input, 'music', callId);
     const model = parsed.model ?? target.model;
-    this.store.addMessage(conversationId, 'tool', `Queued ${jobs.length} track${jobs.length === 1 ? '' : 's'} on ${target.label} (${model === LATEST_MODEL ? `latest: ${target.resolvedModel}` : model}): ${input.prompt}`);
+    const modelLabel = model === LATEST_MODEL && target.resolvedModel ? `latest: ${target.resolvedModel}` : model;
+    this.store.addMessage(conversationId, 'tool', `Queued ${jobs.length} track${jobs.length === 1 ? '' : 's'} on ${target.label} (${modelLabel}): ${input.prompt}`);
     this.pump(); return { jobIds: jobs.map(j => j.id) };
   }
   async generateVoice(conversationId: string, raw: VoiceGenerationInput, callId?: string) {

@@ -234,7 +234,7 @@ export interface AudioModelOption {
 }
 export interface AudioModelCatalog {
   kind: AudioModelKind; source: 'live' | 'built-in'; fetchedAt: string | null; error: string | null;
-  models: AudioModelOption[]; latestModel: string;
+  models: AudioModelOption[]; latestModel: string | null;
 }
 export interface ProviderKeyStatus { id: AudioProviderId; ready: boolean; candidates: { id: string; label: string }[] }
 export interface Job { id: string; conversationId: string; kind: AssetKind; status: JobStatus; input: AnyGenerationInput; assetId: string | null; error: string | null; createdAt: string; /** A completed result's caveat, such as a missed requested length. */ note?: string | null }
@@ -249,7 +249,7 @@ export interface ChatModelEntry {
 export interface ActiveChatSelection { modelId: string; effort: string }
 export interface ChatModelOption { id: string; label: string; providerLabel: string; slug: string; efforts: string[]; builtIn: boolean }
 export type MusicProviderKind = 'elevenlabs-music' | 'gemini-lyria';
-export interface MusicProviderEntry { id: string; label: string; kind: MusicProviderKind; model: string; ready: boolean; /** Exact model "latest" currently resolves to. */ resolvedModel: string }
+export interface MusicProviderEntry { id: string; label: string; kind: MusicProviderKind; model: string; ready: boolean; /** Exact model selected or resolved by "latest", if available. */ resolvedModel: string | null }
 export interface SettingsStatus { codexReady: boolean; elevenLabsReady: boolean; geminiReady: boolean; providerKeys: ProviderKeyStatus[]; voiceProviders: VoiceProviderEntry[]; activeVoiceId: AudioProviderId; secureStorageAvailable: boolean; loginPending: boolean; model: string; error: string | null; chatModels: ChatModelOption[]; activeChat: ActiveChatSelection; providers: ChatProviderEntry[]; musicProviders: MusicProviderEntry[]; activeMusicId: string | null }
 export interface ChatContext { model: string; tokens: number; limit: number | null; includesHiddenReasoning: boolean; includesEstimatedMedia: boolean }
 /** Every list below is scoped to `activeProjectId`; other projects' rows never reach the renderer. */

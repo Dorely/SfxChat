@@ -1,8 +1,7 @@
 # ElevenLabs voice
 
 Use `generate_voice` for a single spoken performance. Use the shared ElevenLabs key
-in Settings; never request a voice key. Model discovery and guidance reviewed 2026-10-08;
-latest-model defaults reviewed 2026-11-01.
+in Settings. Model limits and guidance reviewed 2026-12-02.
 
 ## Voice and model
 
@@ -33,7 +32,7 @@ entitlement, voice compatibility, perceptual quality, or a fixed price. Provider
 
 | Model | Use and prompting | App controls and bounds |
 | --- | --- | --- |
-| `eleven_v4` | Newest reviewed model; what `latest` currently resolves to. Expressive acting and quality-first narration. Sparse auditory tags and punctuation; slash-delimited IPA for important words. Professional clones are supported by the provider. | Stability/similarity; no speed or SSML. Up to 10,000 characters. |
+| `eleven_v4` | Newest reviewed model and the current `latest`. Expressive acting and quality-first narration. Use sparse auditory tags, punctuation, and slash-delimited IPA for important words. Professional Voice Clones can be fine-tuned for v4 in ElevenLabs. | Stability and similarity. Up to 100,000 characters, subject to the live limit. |
 | `eleven_v3` | Previous expressive model. Tags and punctuation; do not assume v4's native IPA/accent behavior. Provider recommends v4 for Professional Voice Clones because v3 clone optimization is limited. | Stability 0 (Creative), 0.5 (Natural), or 1 (Robust); no similarity, speed, or SSML. Up to 5,000 characters. |
 | `eleven_multilingual_v2` | Steady long-form narration. Choose a suitable voice and natural phrasing; sparse SSML breaks. No v3/v4 expressive tags or phoneme tags. | Stability/similarity/speed; up to 10,000 characters. |
 | `eleven_flash_v2_5` | Fast multilingual speech and throughput. Confirm and prepare ambiguous numbers, dates, money, or codes when requested; normalization can differ from Multilingual v2. Sparse breaks; no expressive or phoneme tags. | Stability/similarity/speed; up to 40,000 characters. |
@@ -52,8 +51,11 @@ and call it live. Refresh after a provider change. A newly listed model becomes
 before using tags or tuning. A missing pinned ID requires an explicit new selection;
 a pinned model is never upgraded or substituted.
 
-Do not split scripts into additional billed clips. Check the selected model's returned
-language coverage. In v4,
+Check the selected model's live length and language coverage. Long scripts can take
+longer and produce large MP3 files. SfxChat generates a single clip per candidate,
+with a ten-minute request deadline and a 128 MiB response cap for v4. Local editing
+has separate decode limits. Agree on scope before splitting a script into additional
+billed requests. In v4,
 matching the source language keeps its accent; crossing languages aims for natural
 target-language speech. Do not promise source-accent transfer across languages.
 
@@ -75,7 +77,8 @@ do not transplant expressive tags expecting equivalent control.
 
 Punctuation shapes phrasing; ellipses suggest hesitation and selective capitals
 suggest emphasis. Preserve the original when preparing punctuation or case changes.
-v4 and v3 have no SSML: use tags/punctuation for pauses without promising exact milliseconds.
+Use phrases such as `[short pause]`, ellipses, or paragraph breaks on v4 and v3.
+Exact silence lengths can be set in local editing.
 Reviewed legacy models support sparse `<break time="0.5s" />` pauses; provider guidance limits breaks
 to three seconds. Excessive breaks can destabilize speech. Exact silence lengths
 belong to subsequent editing, not a guaranteed generation control.
@@ -99,9 +102,12 @@ silently change a date convention, currency, acronym, or user's wording.
 Optional `stability` and `similarity` range from 0 to 1; omission uses provider defaults.
 Use only fields enabled by the selected catalog entry's `controls`. Lower stability
 allows variation, higher stability favors consistency. Higher similarity
-favors the source voice but can reduce naturalness. v4 supports only these two numeric
-controls: no speed/style slider, speaker boost, or SSML. v3 uses only discrete stability
-values 0, 0.5, 1 and rejects similarity. Reviewed legacy models also accept app `speed`
+favors the source voice but can reduce naturalness. Eleven v4 also honors the saved
+Clone Strength for Professional Voice Clones fine-tuned for v4. Set it in ElevenLabs.
+The provider recommends starting at 0 and increasing it when the clone needs to
+retain more distinctive traits or accent. SfxChat sends stability and similarity
+overrides for v4. Use a supported legacy model if the request needs a numeric speed
+control. v3 uses discrete stability values 0, 0.5, and 1. Reviewed legacy models accept `speed`
 0.7–1.2 (1 neutral), a conservative range. Speed is not an exact duration control.
 
 Read the full parent request and listener feedback. Keep the script, model, voice,

@@ -6,15 +6,18 @@ See [provenance](../sources.md) and [verification](../verification.md). A docume
 review establishes the intended contract, not perceptual quality; no generation,
 audition, pricing audit, or rights review was performed here.
 
-The runtime form of this guidance is [`musicElevenLabsInstructions` in assistant.ts](../../src/main/assistant.ts),
-selected per turn from the active music provider. This note is the source material and
-the record of what was verified; markdown is not injected into the assistant at runtime.
+The running assistant and installable workbench share the
+[Music reference](../../resources/skill/references/elevenlabs-music.md).
+On **2026-12-02**, the [models overview](https://elevenlabs.io/docs/overview/models)
+and [Compose API](https://elevenlabs.io/docs/api-reference/music/compose) confirmed
+Music v2.5 remains the latest and Music v2 remains supported. Music v1 retires
+January 31, 2027. Existing pins remain deliberate choices while ElevenLabs lists them.
 
 ## Sources reviewed
 
 | Official source | Finding and application |
 | --- | --- |
-| [Music capabilities overview](https://elevenlabs.io/docs/overview/capabilities/music) | Eleven Music is a text-to-music model with section control, vocals or instrumental, multilingual output, and commercial-use terms separate from the API contract. Music v2.5 is the newest model; v2 adds long-form sections, mid-track transitions, dense vocal delivery, and improved inpainting; v1 remains available through a transition period. |
+| [Music capabilities overview](https://elevenlabs.io/docs/overview/capabilities/music) | Music v2.5 improves adherence and quality and supports the same workflows as v2. These include long-form sections, mid-track transitions, dense vocal delivery, and inpainting. |
 | [Best practices](https://elevenlabs.io/docs/overview/capabilities/music/best-practices) | The model answers genre, mood, instrumentation, tempo, and production era whether or not the prompt states them. Production vocabulary, narrated arrangement, explicit exclusions for loops, timing cues, and lyrics handling are the levers. |
 | [Prompting FAQ](https://help.elevenlabs.io/hc/en-us/articles/37781425844369-Are-there-any-best-practices-for-prompting-Eleven-Music) | Descriptive prompts beat short labels; naming a genre and style explicitly moves results. |
 | [POST /v1/music](https://elevenlabs.io/docs/api-reference/music/compose) | Request fields, limits, and the binary audio response used by this app. |
@@ -33,7 +36,7 @@ the record of what was verified; markdown is not injected into the assistant at 
 | `prompt` | `prompt` | Required description, at most 4100 characters. Shared validation trims whitespace; the adapter sends it unchanged and records it as `providerPrompt`. |
 | `durationMs` | `music_length_ms` | Optional 3000–600000 ms. Omitted when the app leaves length to the model. |
 | `instrumental` | `force_instrumental` | Sent as `true` only when requested. Documented as prompt-only, so it is never combined with a composition plan. |
-| Provider entry `model`, request `model` | `model_id` | Entries default to `latest`: the newest non-deprecated ID in the official API schema enum (`music_v2_5` as of 2026-11-01). Exact IDs, including deprecated `music_v1`, can be pinned deliberately. The app always sends the field because the API default is still `music_v1`. |
+| Provider entry `model`, request `model` | `model_id` | Entries default to `latest`, currently `music_v2_5`. SfxChat explicitly sends the resolved model because the API default still points to `music_v1`. |
 | — | `output_format` | `auto`: mp3_44100_128 for v1 models, mp3_48000_192 for v2 models. |
 | `count`, `name`, `providerId`, `parentId` | None | App-side candidate jobs, naming, provider routing, and local lineage. |
 

@@ -11,9 +11,9 @@ Examples: "One-shot ceramic token landing on oak, close dry clack with a short r
 "Steady ventilation drone with soft air hiss and a low motor hum."
 For a connected sequence, state the order with then/followed by; for simultaneous
 layers, describe their relationship. Ambience and multi-part effects are supported.
-Prefer separate source sounds when independent editing or precise synchronization
-is needed, but stay within the requested generation scope. This app cannot mix or
-layer assets; do not claim to have assembled a scene. Prompted event counts, timing,
+Generate separate sources within the requested scope when you need independent
+editing or precise synchronization, then place and mix them in a local arrangement.
+Prompted event counts, timing,
 tempo, pitch, isolation, and loop quality are targets to audition, not guarantees.
 Describe desired acoustic properties positively (e.g. dry, close, isolated) instead
 of relying on long exclusion lists. No dedicated negative-prompt field, weighted
@@ -21,14 +21,14 @@ prompt syntax, SSML, or TTS audio-tag controls are exposed by this SFX endpoint.
 
 Model: omit `model` (or send `"latest"`) to use the newest available sound model.
 `list_audio_models` with `kind:"effect"` reads the IDs ElevenLabs' official API
-schema accepts (cached up to six hours) and reports `latestModel`; currently
-`eleven_text_to_sound_v3`, which ElevenLabs limits by account and region. If the
-provider definitively refuses that model for the saved key, the app retries an
-automatic request once per model on the next newest (nothing is generated or billed by
-the refusal) and the asset provenance records the model actually used. Pin an exact
-older ID such as `eleven_text_to_sound_v2` only when the user deliberately wants it;
-pinned requests never fall back. Prompting guidance below applies to both models; the
-provider documents no per-model differences in these fields.
+schema accepts and reports `latestModel`. As of December 2, 2026, that is
+`eleven_text_to_sound_v3`, available to every workspace. SFX v3 follows multi-part
+directions more closely and handles vocal and musical elements better. Describe how
+the action develops, who or what makes each sound, and where it happens. For pitched
+or vocal effects, specify the audible register, texture, and delivery where relevant.
+ElevenLabs retires `eleven_text_to_sound_v2` on March 1, 2027. Use SFX v3 or Latest
+for new work. Automatic attempts use only current models, and exact pins preserve
+the user's choice.
 
 Use the generation fields for controls: omit duration or use null for automatic
 length when timing is flexible; specify 0.5–30 seconds for a required clip length,

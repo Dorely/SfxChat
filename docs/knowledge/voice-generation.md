@@ -51,10 +51,23 @@ SfxChat scripts, not copied provider examples or instructions to purchase a batc
 
 ## Request mapping and limits
 
+On **2026-12-02**, the [Eleven v4 limit increase](https://elevenlabs.io/docs/changelog/2026/11/23)
+was incorporated into single-speaker generation. SfxChat accepts up to 100,000
+characters for v4 and honors a smaller live limit. The MP3 response cap for v4
+is 128 MiB. The ten-minute transport deadline and local audio decode bounds
+still apply. [Long-form guidance](https://elevenlabs.io/docs/overview/models#character-limits)
+recommends considering separate requests beyond the model limit.
+
+[Professional Voice Clone fine-tuning for v4](https://elevenlabs.io/docs/changelog/2026/11/2)
+is available to all workspaces. The synthesis API honors the saved Clone Strength
+for a v4 fine-tuned Professional Voice Clone when an override is omitted. SfxChat
+uses that saved setting. Previous delivery controls for other models still apply.
+
 ElevenLabs posts to `/v1/text-to-speech/{voiceId}?output_format=mp3_44100_128` with
 `text`, `model_id`, and supported `voice_settings`. Original MP3 is retained. The
 model's conservative reviewed bound, reduced by a smaller live limit, is validated
-before admission; no split is made. Bounds vary from 5,000 to 40,000 characters.
+before admission. SfxChat queues one clip per candidate. Reviewed bounds range
+from 5,000 to 100,000 characters.
 The app deliberately exposes the conservative 0.7–1.2 legacy speed range despite
 wider values appearing in some endpoint schemas. It exposes neither legacy style
 exaggeration/boost nor language override, normalization modes, dictionary locators,

@@ -61,7 +61,8 @@ Equal legacy keys consolidate automatically; differing saved keys remain encrypt
 until you choose which to retain. No capability-specific key fields remain.
 
 Voice defaults to Eleven v4 or Gemini 3.8 Flash TTS. ElevenLabs models are discovered
-live with the saved key; **Refresh models** checks current availability. Reviewed
+live with the saved key. **Refresh models** checks current availability. Eleven v4
+accepts up to 100,000 characters per request, subject to the live model limit. Reviewed
 v4/v3, Multilingual v2, Flash and legacy Turbo profiles supply different prompting
 guidance and controls; newly discovered TTS IDs use a conservative plain-text profile.
 Realtime-only variants are shown as unavailable. Gemini retains its labeled built-in
@@ -75,6 +76,10 @@ changed, and uncertain generations never retried automatically. See the dated
 [ElevenLabs](resources/skill/references/elevenlabs-voice.md) / [Gemini](resources/skill/references/gemini-voice.md)
 guides. Cloning, voice creation, multi-speaker dialogue, and real-time voice chat are
 outside this implementation.
+
+ElevenLabs Latest selects Sound Effects v3 and Music v2.5 as of December 2, 2026.
+ElevenLabs retires Music v1 on January 31, 2027 and SFX v2 on March 1, 2027.
+Choose Latest or a current model for any saved legacy pin before its retirement date.
 
 The chat composer shows a local tiktoken estimate including the draft, instructions,
 and tool history against the selected model's default Codex context size (272,000

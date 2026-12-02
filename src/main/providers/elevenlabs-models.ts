@@ -54,9 +54,12 @@ function endpointModels(schema: Record<string, any>, path: string): ListedModel[
 
 /** True only for a definite provider refusal of the model itself; nothing was generated or billed. */
 export function isModelAccessRejection(error: unknown): boolean {
-  if (!(error instanceof ProviderHttpError) || ![400, 403, 404, 422].includes(error.status ?? 0)) return false;
-  const text = `${error.details.code ?? ''} ${error.details.message ?? ''}`;
-  return /model[_ -]?(?:not[_ -]?found|unavailable|access|not[_ -]?allowed)|unknown model|model\b[^.]{0,60}\b(?:not (?:found|available|allowed|supported)|unavailable|does not exist|access|permission)|(?:access|permission)\b[^.]{0,60}\bmodel/i.test(text);
+  if (!(error instanceof ProviderHttpError)) return false;
+  const { code, param } = error.details;
+  if (error.status === 410) return code === 'model_retired';
+  if (![400, 403, 404, 422].includes(error.status ?? 0)) return false;
+  if (code && /^(?:unsupported_model|model_(?:not_found|not_available|unavailable|not_allowed|not_supported|access_denied))$/.test(code)) return true;
+  return param === 'model_id' && (code === 'invalid_parameters' || code === 'validation_error');
 }
 
 /**
@@ -85,15 +88,16 @@ export class ElevenLabsModels {
       const reviewed = REVIEWED_AUDIO_MODELS[kind].find(m => m.id === entry.id);
       return { id: entry.id, label: reviewed?.label ?? entry.id, note: reviewed?.note ?? UNREVIEWED_AUDIO_MODEL_NOTE, deprecated: entry.deprecated || !!reviewed?.deprecated, reviewed: !!reviewed, available: !refused?.has(`${kind}:${entry.id}`) };
     });
-    const latest = newestModels(models, m => !m.deprecated && m.available)[0] ?? newestModels(models)[0]!;
-    return { kind, source: listed ? 'live' : 'built-in', fetchedAt: listed ? this.schema!.fetchedAt : null, error: this.schema?.error ?? null, models: newestModels(models), latestModel: latest.id };
+    const latest = newestModels(models, m => !m.deprecated && m.available)[0];
+    return { kind, source: listed ? 'live' : 'built-in', fetchedAt: listed ? this.schema!.fetchedAt : null, error: this.schema?.error ?? null, models: newestModels(models), latestModel: latest?.id ?? null };
   }
 
   /** Models an automatic Latest request may try, newest first. */
   async automatic(kind: AudioModelKind, key: string): Promise<string[]> {
     const catalog = await this.catalog(kind, key);
     const order = newestModels(catalog.models, m => !m.deprecated && m.available).map(m => m.id);
-    return order.length ? order.slice(0, 3) : [catalog.latestModel];
+    if (!order.length) throw new Error(`No current ElevenLabs ${kind === 'effect' ? 'sound-effect' : 'music'} model is available for Latest. Check the model catalog and your ElevenLabs access.`);
+    return order.slice(0, 3);
   }
 
   markRefused(kind: AudioModelKind, id: string, key: string): void {

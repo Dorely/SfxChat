@@ -96,7 +96,7 @@ export class MusicRegistry {
     const providers = this.providers();
     const entries: MusicProviderEntry[] = [];
     const status = knownStatus ?? await this.keys.status();
-    const latest = providers.some(p => p.kind === 'elevenlabs-music' && p.model === LATEST_MODEL) ? this.models.peek('music', await this.keys.get('elevenlabs').catch(() => null)).latestModel : '';
+    const latest = providers.some(p => p.kind === 'elevenlabs-music' && p.model === LATEST_MODEL) ? this.models.peek('music', await this.keys.get('elevenlabs').catch(() => null)).latestModel : null;
     for (const provider of providers) entries.push({ ...provider, resolvedModel: provider.model === LATEST_MODEL ? latest : provider.model, ready: status.find(s => s.id === (provider.kind === 'elevenlabs-music' ? 'elevenlabs' : 'gemini'))?.ready ?? false });
     return entries;
   }

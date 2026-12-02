@@ -8,6 +8,9 @@ import type { GenerationResult } from '../service';
 
 const ELEVEN = 'https://api.elevenlabs.io';
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
+// ElevenLabs estimates about 100 minutes at the v4 text limit, roughly 92 MiB
+// at the requested 128 kbps. Allow room for slower delivery while bounding reads.
+const ELEVEN_V4_AUDIO_MAX_BYTES = 128 * 1024 * 1024;
 const record = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** Bounded reads for original audio and base64 JSON. No retries or SDK side effects. */
@@ -112,7 +115,7 @@ export class VoiceClient {
       if (!response.ok) throw await ProviderHttpError.fromResponse(response, `${providerLabel(id)} voice`, [key]);
       let bytes: Buffer; let requestId = response.headers.get('request-id') ?? response.headers.get('x-request-id');
       let usage = response.headers.get('character-cost') ?? response.headers.get('x-character-cost');
-      if (id === 'elevenlabs') bytes = await readBytes(response, 64 * 1024 * 1024);
+      if (id === 'elevenlabs') bytes = await readBytes(response, input.model === 'eleven_v4' ? ELEVEN_V4_AUDIO_MAX_BYTES : 64 * 1024 * 1024);
       else {
         const payload = await readJson(response, id);
         const blocks = (Array.isArray(payload.steps) ? payload.steps : []).filter((s: unknown) => record(s) && s.type === 'model_output').flatMap((s: Record<string, any>) => Array.isArray(s.content) ? s.content : []).filter((b: unknown) => record(b) && b.type === 'audio' && typeof b.data === 'string');

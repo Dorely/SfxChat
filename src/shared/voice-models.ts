@@ -1,6 +1,8 @@
 import type { AudioProviderId, VoiceGenerationInput, VoiceModelOption, VoiceOption } from './types';
 import { LATEST_MODEL, newestModels } from './elevenlabs-models';
 
+export const ELEVEN_V4_MAX_CHARACTERS = 100_000;
+
 // Reviewed prompting/control profiles, not an availability catalog. Live ElevenLabs
 // discovery is authoritative; future TTS IDs use a conservative plain-text profile.
 const legacyControls = { stability: true, similarity: true, speed: true };
@@ -11,7 +13,7 @@ function profile(id: string, label: string, note: string, maxCharacters: number 
 
 export const VOICE_MODELS = {
   elevenlabs: [
-    profile('eleven_v4', 'Eleven v4', 'Expressive acting and quality-first narration. Sparse auditory tags and slash IPA; no SSML or speed.', 10000),
+    profile('eleven_v4', 'Eleven v4', 'Expressive acting and quality-first narration. Sparse auditory tags and slash IPA; no SSML or speed.', ELEVEN_V4_MAX_CHARACTERS),
     profile('eleven_v3', 'Eleven v3', 'Previous expressive model: auditory tags and punctuation, no SSML. Stability 0, 0.5 or 1; no similarity or speed. Prefer v4 for professional clones.', 5000, { stability: true, similarity: false, speed: false, stabilityValues: [0, 0.5, 1] }),
     profile('eleven_multilingual_v2', 'Multilingual v2', 'Steady long-form narration. Natural punctuation, sparse SSML breaks; no expressive tags or phoneme tags.', 10000, legacyControls),
     profile('eleven_flash_v2_5', 'Flash v2.5', 'Fast multilingual speech. Prepare ambiguous numbers and dates when authorized; sparse breaks, no expressive or phoneme tags.', 40000, legacyControls),

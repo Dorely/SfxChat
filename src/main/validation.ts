@@ -1,6 +1,7 @@
 import { installationSchema } from '../shared/workbench';
 import { z } from 'zod';
 import { MUSIC_DURATION_MAX_MS, MUSIC_DURATION_MIN_MS } from '../shared/music-models';
+import { ELEVEN_V4_MAX_CHARACTERS } from '../shared/voice-models';
 import { MIDI_BPM_MAX, MIDI_BPM_MIN, MIDI_MAX_NOTES_PER_TRACK, MIDI_MAX_PITCH, MIDI_MAX_TRACKS, MIDI_TIME_SIG_DENOMINATORS } from '../shared/midi';
 export const idSchema = z.string().uuid();
 export const providerKindSchema = z.enum(['chat-completions', 'responses', 'anthropic']);
@@ -95,12 +96,15 @@ const musicInputFields = {
 export const musicGenerationSchema = z.object({ kind: z.literal('music').optional(), ...musicInputFields }).strict();
 /** Agent-facing tool schema: the kind is implied by the tool, so it is not exposed to the model. */
 export const musicToolSchema = z.object(musicInputFields).strict();
+// Zod's length bound counts UTF-16 units. Count code points as the model guard does.
+const voiceScriptSchema = z.string().min(1).max(ELEVEN_V4_MAX_CHARACTERS * 2)
+  .refine(value => [...value].length <= ELEVEN_V4_MAX_CHARACTERS, 'A script can contain at most 100,000 characters.');
 const voiceInputFields = {
-  text: z.string().min(1).max(64000).refine(value => !!value.trim(), 'Spoken text is required.').describe('Exact user script, preserved without trimming or rewriting. Spoken by one voice. For revisions keep the full script, not bare feedback.'),
+  text: voiceScriptSchema.refine(value => !!value.trim(), 'Spoken text is required.').describe('Exact user script, preserved without trimming or rewriting. Spoken by one voice. Follow the selected model’s character limit. For revisions keep the full script, not bare feedback.'),
   providerId: audioProviderSchema.optional().describe('elevenlabs or gemini. Omit to use the active voice provider; one shared API key serves each provider.'),
   model: modelIdSchema.optional().describe('Omit for the saved voice model, which follows the newest ElevenLabs model by default; "latest" requests the newest selectable model (list_voice_models latestModel). Pin an exact selectable ID only when deliberately choosing that model, and read its note, controls, language coverage and guidanceStatus.'),
   voiceId: z.string().regex(/^[a-zA-Z0-9_-]{1,200}$/).optional().describe('Exact voice ID from list_voices, or Gemini prebuilt name. Omit for the saved default voice.'),
-  providerText: z.string().min(1).max(64000).refine(value => !!value.trim()).optional().describe('Optional prepared script, e.g. requested normalization or expressive tags. Original text stays separately preserved. Do not change user words unless authorized.'),
+  providerText: voiceScriptSchema.refine(value => !!value.trim()).optional().describe('Optional prepared script, e.g. requested normalization or expressive tags. Follow the selected model’s character limit. Original text stays separately preserved. Do not change user words unless authorized.'),
   style: z.string().max(1000).optional().describe('Gemini only: concise turn-level delivery such as restrained urgency. Keep stage directions out of spoken text. Empty means natural delivery.'),
   stability: z.number().min(0).max(1).optional().describe('Only when controls.stability is true in list_voice_models. Lower permits variation; higher steadies delivery. Respect stabilityValues when present (v3: 0, 0.5, 1). Omit for the voice setting.'),
   similarity: z.number().min(0).max(1).optional().describe('Only when controls.similarity is true in list_voice_models: reference-voice adherence, mapped to similarity_boost. v3 and unreviewed models reject it. Omit for the voice setting.'),
