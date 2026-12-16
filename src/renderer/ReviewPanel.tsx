@@ -1,15 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import type { Asset, Snapshot } from '../shared/types';
 import type { ReviewBoard, ReviewContent, ReviewCue } from '../shared/workbench';
+import { CueComparison } from './Comparison';
 import { AudioCardFrame } from './AudioCard';
 import Icon from './Icon';
 import { assetLoopRegion, usePlayback, type AuditionPlayer } from './audition';
 
-export async function workbench<T = unknown>(name: string, args: unknown): Promise<T> {
-  const response = await window.sfx.operation(name, args);
-  if (!response.ok) throw new Error(`${response.error?.code}: ${response.error?.message}`);
-  return response.result as T;
-}
+import { workbench } from './workbench';
+
 function ReviewFilter({ value, onChange, disabled }: { value: 'active' | 'completed'; onChange(value: 'active' | 'completed'): void; disabled?: boolean }) {
   return <select aria-label="Review list" value={value} disabled={disabled} onChange={e => onChange(e.target.value as 'active' | 'completed')}><option value="active">Active</option><option value="completed">Archived</option></select>;
 }
@@ -67,14 +65,17 @@ function ReviewAssetSelect({ assets, value, excluded, disabled, placeholder, onC
   </select>;
 }
 
-export default function ReviewPanel({ snapshot, sessionId, selectedId, onSelect, onSelectAsset, player }: { snapshot: Snapshot; sessionId: string; selectedId: string; onSelect(id: string | null): void; onSelectAsset(id: string): void; player: AuditionPlayer }) {
+// Preserve unsaved changes when a comparison opens in another board or the listener visits Studio.
+const drafts = new Map<string,ReviewBoard>();
+export default function ReviewPanel({ snapshot, sessionId, selectedId, onSelect, onSelectAsset, player, ask }: { ask?(text:string): void; snapshot: Snapshot; sessionId: string; selectedId: string; onSelect(id: string | null): void; onSelectAsset(id: string): void; player: AuditionPlayer }) {
   const boards = snapshot.reviews;
   const assetsById = useMemo(() => new Map(snapshot.assets.map(asset => [asset.id, asset])), [snapshot.assets]);
   const board = boards.find(r => r.id === selectedId);
-  const [error, setError] = useState(''), [draft, setDraft] = useState<ReviewBoard | null>(board ?? null), [dirty, setDirty] = useState(false);
+  const [error, setError] = useState(''), [draft, setDraft] = useState<ReviewBoard | null>(drafts.get(selectedId) ?? board ?? null), [dirty, setDirty] = useState(drafts.has(selectedId));
   const [format, setFormat] = useState<'original' | 'wav' | 'ogg'>('original'), [oggQuality, setOggQuality] = useState(5), [destination, setDestination] = useState('');
   const [result, setResult] = useState(''), [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<'active' | 'completed'>(board?.status ?? 'active');
+  const [shown, setShown] = useState<Record<string,boolean>>({});
   const [loops, setLoops] = useState<Record<string, boolean>>({});
   const draftRef = useRef(draft), busyRef = useRef(false);
   const latest = board && board.revision > (draft?.revision ?? 0) ? board : draft;
@@ -82,7 +83,8 @@ export default function ReviewPanel({ snapshot, sessionId, selectedId, onSelect,
   const locked = busy || completed;
   const visibleBoards = boards.filter(r => r.status === filter);
   const scope = { projectId: snapshot.activeProjectId };
-  const replaceDraft = (next: ReviewBoard | null, unsaved: boolean) => { draftRef.current = next; setDraft(next); setDirty(unsaved); };
+  const replaceDraft = (next: ReviewBoard | null, unsaved: boolean) => { if (next && unsaved) drafts.set(selectedId,next); else drafts.delete(selectedId);
+    draftRef.current = next; setDraft(next); setDirty(unsaved); };
   useEffect(() => {
     // A change notification can arrive before the save response (or vice versa).
     // Never replace that response with an older snapshot.
@@ -127,21 +129,22 @@ export default function ReviewPanel({ snapshot, sessionId, selectedId, onSelect,
     if (next) void save(next);
   };
   const stop = () => { setError(''); player.stop(); };
-  const request = (cue: ReviewCue, assetId: string) => {
+  const cardKey = (cue: ReviewCue, reference: boolean) => selectedId + '/' + cue.key + (reference ? '/reference' : '/candidate');
+  const request = (cue: ReviewCue, assetId: string, reference: boolean) => {
     const asset = assetsById.get(assetId), candidate = cue.candidates.find(c => c.assetId === assetId);
-    const gainDb = candidate?.gainDb ?? cue.referenceGainDb;
+    const gainDb = reference ? cue.referenceGainDb : candidate?.gainDb ?? 0;
     if (!Number.isFinite(gainDb) || gainDb < -60 || gainDb > 12) throw new Error('Preview gain must be between -60 and 12 dB.');
-    return { key: reviewKey(selectedId, assetId), sessionId, reviewId: selectedId, assetId, gainDb, loop: !!loops[assetId], region: asset ? assetLoopRegion(asset) : null };
+    return { key: reviewKey(cardKey(cue, reference), assetId), sessionId, reviewId: selectedId, assetId, gainDb, loop: !!loops[cardKey(cue, reference)+assetId], region: asset ? assetLoopRegion(asset) : null };
   };
-  const play = async (cue: ReviewCue, assetId: string, from?: number) => {
+  const play = async (cue: ReviewCue, assetId: string, from?: number, reference=false) => {
     if (!board || busyRef.current) return;
     if (error) setError('');
-    try { const next = request(cue, assetId); await (from === undefined ? player.toggle(next) : player.play(next, from)); }
+    try { const next = request(cue, assetId, reference); await (from === undefined ? player.toggle(next) : player.play(next, from)); }
     catch (error) { setError(error instanceof Error ? error.message : 'Playback failed.'); }
   };
   // Loop and preview gain change live; neither restarts the sound.
-  const loopToggle = (assetId: string, checked: boolean) => { setLoops(current => ({ ...current, [assetId]: checked })); player.setLoop(reviewKey(selectedId, assetId), checked); };
-  const gainChange = (assetId: string, gainDb: number) => { if (Number.isFinite(gainDb) && gainDb >= -60 && gainDb <= 12) player.setGain(reviewKey(selectedId, assetId), gainDb); };
+  const loopToggle = (cue: ReviewCue, assetId: string, checked: boolean, reference=false) => { setLoops(current => ({ ...current, [cardKey(cue, reference)+assetId]: checked })); player.setLoop(reviewKey(cardKey(cue, reference), assetId), checked); };
+  const gainChange = (cue: ReviewCue, assetId: string, gainDb: number, reference=false) => { if (Number.isFinite(gainDb) && gainDb >= -60 && gainDb <= 12) player.setGain(reviewKey(cardKey(cue, reference), assetId), gainDb); };
   const toggle = (cue: ReviewCue, id: string) => void play(cue, id);
   const move = (index: number, offset: number) => { if (!draft) return; const cues = [...draft.cues]; [cues[index], cues[index + offset]] = [cues[index + offset], cues[index]]; change({ ...draft, cues }); };
   if (!draft) return null;
@@ -159,13 +162,22 @@ export default function ReviewPanel({ snapshot, sessionId, selectedId, onSelect,
     <details className="review-details"><summary>Review details</summary><label>Review title<input disabled={locked} value={draft.title} onChange={e => change({ ...draft, title: e.target.value })} /></label></details>
     {draft.cues.map((cue, index) => {
       const reference = assetsById.get(cue.referenceId ?? '');
+      const revealed = !cue.comparisonId || !!shown[cue.comparisonId];
       return <section className="review-cue" key={index} aria-label={`Cue: ${cue.label}`}>
-        <div className="review-cue-heading"><div><p className="eyebrow">Cue {String(index + 1).padStart(2, '0')}</p><h2>{cue.label}</h2>{cue.brief && <p className="review-brief">{cue.brief}</p>}</div><span className={`review-decision decision-${cue.decision}`}>{cue.decision === 'selected' ? 'Selected' : cue.decision === 'rejected' ? 'All rejected' : 'Unreviewed'}</span></div>
-        <div className="review-cue-layout">
+        <div className="review-cue-heading"><div><p className="eyebrow">Cue {String(index + 1).padStart(2, '0')}</p><h2>{cue.label}</h2>{revealed && cue.brief && <p className="review-brief">{cue.brief}</p>}</div>{revealed && <span className={`review-decision decision-${cue.decision}`}>{cue.decision === 'selected' ? 'Selected' : cue.decision === 'rejected' ? 'All rejected' : 'Unreviewed'}</span>}</div>
+        <CueComparison key={cue.comparisonId ?? 'new'} board={draft} cue={cue} sessionId={sessionId} assets={snapshot.assets} locked={!!locked} dirty={dirty}
+          change={patch=>cueChange(index,patch)} decide={id=>decide(index,id?'selected':'rejected',id)} notify={next=>{
+            const current=draftRef.current;
+            if (!current || current.revision>=next.revision) return;
+            const edited=current!==draft;
+            replaceDraft(edited ? {...next,title:current.title,cues:current.cues} : next,edited);
+          }}
+          revealed={revealed} reveal={()=>setShown(old=>({...old,[cue.comparisonId!]:true}))} ask={ask}/>
+        {revealed && <div className="review-cue-layout">
           <div className="review-card-grid">
             {reference && <div className="playground-slot review-reference"><div className="slot-label"><span>Current reference</span></div>
-              <ReviewAudioCard player={player} reviewId={selectedId} onSelect={() => onSelectAsset(reference.id)} asset={reference} onToggle={() => toggle(cue, reference.id)} onPlayFrom={from => void play(cue, reference.id, from)} disabled={busy} compact>
-                <CardControls locked={locked} name={reference.name} loop={!!loops[reference.id]} onLoop={checked => loopToggle(reference.id, checked)} gainDb={cue.referenceGainDb} onGain={gainDb => { gainChange(reference.id, gainDb); cueChange(index, { referenceGainDb: gainDb }); }} />
+              <ReviewAudioCard player={player} reviewId={cardKey(cue,true)} onSelect={() => onSelectAsset(reference.id)} asset={reference} onToggle={() => void play(cue, reference.id, undefined, true)} onPlayFrom={from => void play(cue, reference.id, from, true)} disabled={busy} compact>
+                <CardControls locked={locked} name={reference.name} loop={!!loops[cardKey(cue,true)+reference.id]} onLoop={checked => loopToggle(cue, reference.id, checked, true)} gainDb={cue.referenceGainDb} onGain={gainDb => { gainChange(cue, reference.id, gainDb, true); cueChange(index, { referenceGainDb: gainDb }); }} />
                 <p className="field-hint">Compare candidates against this sound.</p>
               </ReviewAudioCard>
             </div>}
@@ -174,8 +186,8 @@ export default function ReviewPanel({ snapshot, sessionId, selectedId, onSelect,
               const remove = () => cueChange(index, { candidates: cue.candidates.filter((_, i) => i !== ci), ...(picked ? { decision: 'unreviewed' as const, selectedAssetId: null } : {}) });
               return <div className="playground-slot" key={candidate.assetId}>
                 <div className="slot-label"><span>Candidate {String(ci + 1).padStart(2, '0')}</span><button className="mini-button" aria-label={`Remove candidate ${ci + 1}`} disabled={locked} onClick={remove}><Icon name="close" /></button></div>
-                {asset ? <ReviewAudioCard player={player} reviewId={selectedId} onSelect={() => onSelectAsset(asset.id)} asset={asset} title={candidate.label} selected={picked} review={picked ? 'accepted' : cue.decision === 'rejected' ? 'rejected' : 'unreviewed'} onToggle={() => toggle(cue, asset.id)} onPlayFrom={from => void play(cue, asset.id, from)} disabled={busy} compact>
-                  <CardControls locked={locked} name={asset.name} loop={!!loops[asset.id]} onLoop={checked => loopToggle(asset.id, checked)} gainDb={candidate.gainDb} onGain={gainDb => { gainChange(asset.id, gainDb); cueChange(index, { candidates: cue.candidates.map((c, i) => i === ci ? { ...c, gainDb } : c) }); }} />
+                {asset ? <ReviewAudioCard player={player} reviewId={cardKey(cue,false)} onSelect={() => onSelectAsset(asset.id)} asset={asset} title={candidate.label} selected={picked} review={picked ? 'accepted' : cue.decision === 'rejected' ? 'rejected' : 'unreviewed'} onToggle={() => toggle(cue, asset.id)} onPlayFrom={from => void play(cue, asset.id, from)} disabled={busy} compact>
+                  <CardControls locked={locked} name={asset.name} loop={!!loops[cardKey(cue,false)+asset.id]} onLoop={checked => loopToggle(cue, asset.id, checked)} gainDb={candidate.gainDb} onGain={gainDb => { gainChange(cue, asset.id, gainDb); cueChange(index, { candidates: cue.candidates.map((c, i) => i === ci ? { ...c, gainDb } : c) }); }} />
                   <button className={`secondary-button review-pick ${picked ? 'review-pick-active' : ''}`} aria-pressed={picked} disabled={locked} onClick={() => decide(index, 'selected', asset.id)}><Icon name="check" /> {picked ? 'Selected for this cue' : 'Select this candidate'}</button>
                   <label className="review-candidate-notes">Candidate notes<textarea disabled={locked} value={candidate.notes} placeholder="What works? What needs changing?" onChange={e => cueChange(index, { candidates: cue.candidates.map((c, i) => i === ci ? { ...c, notes: e.target.value } : c) })} /></label>
                 </ReviewAudioCard> : <p role="alert">Candidate is unavailable. Remove it or reload the review.</p>}
@@ -195,7 +207,7 @@ export default function ReviewPanel({ snapshot, sessionId, selectedId, onSelect,
               <div className="review-board-bar"><button className="secondary-button" disabled={locked || index === 0} onClick={() => move(index, -1)}>Move up</button><button className="secondary-button" disabled={locked || index === draft.cues.length - 1} onClick={() => move(index, 1)}>Move down</button><button className="secondary-button" disabled={locked} onClick={() => change({ ...draft, cues: draft.cues.filter((_, i) => i !== index) })}>Remove cue</button></div>
             </details>
           </aside>
-        </div>
+        </div>}
       </section>;
     })}
     <button className="secondary-button" disabled={locked} onClick={() => change({ ...draft, cues: [...draft.cues, newCue(`cue_${crypto.randomUUID().slice(0, 8)}`)] })}><Icon name="plus" /> Add cue</button>

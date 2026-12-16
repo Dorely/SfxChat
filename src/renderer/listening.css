@@ -1,0 +1,197 @@
+.listening-overlay,
+.listening-tray {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.listening-overlay {
+  inset: 0;
+  background: var(--overlay);
+  z-index: 60;
+}
+.listening-overlay > .comparison {
+  padding: 24px;
+  max-height: 90vh;
+  overflow: auto;
+  width: min(94vw, 900px);
+}
+.listening-tray {
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  max-width: 92vw;
+  padding: 8px;
+  border: 1px solid var(--accent-line);
+  background: var(--surface);
+  border-radius: 12px;
+  box-shadow: 0 5px 22px var(--shadow);
+}
+.listening-tray button.secondary-button {
+  display: block;
+  max-width: 18vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sound-actions {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-top: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sound-actions summary {
+  cursor: pointer;
+  color: var(--muted);
+  padding-block: 4px;
+}
+.sound-actions summary:hover {
+  color: var(--accent);
+}
+.sound-actions button.secondary-button {
+  padding: 5px 9px;
+  min-height: 26px;
+  height: auto;
+  font-size: 12px;
+}
+.sound-actions .moment {
+  margin: 6px 0;
+}
+.comparison {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  min-width: 0;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.comparison strong {
+  font-size: 15px;
+}
+.comparison summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+.comparison label,
+.compare-edit label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  margin-block: 5px;
+  font-size: 12px;
+}
+.comparison input:not([type='range'], [type='checkbox']),
+.compare-edit input:not([type='checkbox']),
+.comparison select,
+.compare-edit select {
+  background: var(--sunken);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  padding: 7px;
+  color: var(--text);
+  min-width: 0;
+  max-width: 100%;
+}
+.comparison input:not([type]),
+.compare-row > input:not([type]) {
+  flex: 1;
+  min-width: 140px;
+}
+.comparison input[type='number'],
+.compare-edit input[type='number'] {
+  width: 82px;
+}
+.compare-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.compare-row > span {
+  color: var(--text-2);
+  flex: 1;
+}
+.compare-row button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.compare-row button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.compare-edit {
+  padding: 10px 0;
+  min-width: 0;
+  border: 0;
+  display: grid;
+  gap: 7px;
+}
+.compare-edit select {
+  max-width: 220px;
+}
+.compare-track .selection,
+.compare-track .pin {
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  height: 28px;
+  border-left: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.compare-track .pin {
+  height: 7px;
+  top: 23px;
+  border-left: 5px solid var(--text);
+  border-radius: 4px;
+}
+.compare-track {
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+  position: relative;
+  height: 52px;
+  background: var(--sunken);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.compare-track span {
+  position: absolute;
+  top: 0;
+  padding: 6px;
+  text-align: center;
+  font: 12px var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-inline-start: 2px solid var(--accent-line);
+}
+.compare-track input {
+  accent-color: var(--accent);
+  width: 100%;
+  position: absolute;
+  bottom: 2px;
+  margin: 0;
+  cursor: pointer;
+}
+.comparison [role='alert'],
+.compare-edit [role='alert'] {
+  color: var(--danger);
+}
+.comparison input[type='checkbox'],
+.compare-edit input[type='checkbox'] {
+  accent-color: var(--accent);
+  width: auto;
+}

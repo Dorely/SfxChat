@@ -1,3 +1,36 @@
+# Shared listening and revisions (2026-12-16)
+
+- Windows x64 and Ubuntu x64 under WSL passed `npm run typecheck` and production
+  builds, including the bundled CLI and helper. Used `npm run dev:browser` with
+  each real profile. Closed the installed Windows app normally with permission.
+  Stopped both hosts and removed the scratch build and export after checking.
+- Windows CLI returned a blind Mozart comparison. Replaying by ID after restart
+  retained the order and hash. Also checked an identical pair and an overlong
+  request. Verified a saved WAV loop returned a four-second wrap with its seam
+  at two seconds. In the Windows browser, picked a reference and a second effect from
+  the library, checked the editor and cancelled without saving a board.
+- Used a dedicated Basalt Gate listening project in WSL. The CLI and stdio MCP
+  returned the same 7.4 second comparison across restarts. SHA-256 was
+  `f1e5212e329bd0a9f041a3673e48d9b20918346aa853c4d17de867359e92f2eb`.
+  Through the external model audio path I heard rhythmic brushing in A and
+  distinct pitched taps in B. This was an impression of those windows only.
+  A B annotation at 4.60–4.86 s mapped to frames [81600, 94080) at 48 kHz.
+  Re-listening to that source range isolated the tap. Checked event delivery,
+  compact search, right channel with fades, overlapping triggers, background
+  and loop spans. A gap and a stale revision were rejected.
+- Muting debris for a temporary five-second mix removed the pitched taps to my
+  ear. Keeping it created revision 2 with the same stereo hash as the preview.
+  Archived a separate agent-selected review for export verification. Replay
+  worked, a write was rejected and the exported original matched the input
+  WAV SHA-256 despite the listening gain. These are agent actions only.
+- In the WSL browser checked search, note author filtering, moment playback,
+  silent review navigation, A then B, blind scene preparation and reveal,
+  drag selection, note recall, bounded playback and temporary Studio preview
+  preparation and discard. Stopped playback and left Loop off.
+- No paid generation or live in-app model requests. Text-only fallback, chat
+  attachment delivery, provider switching, changed-bank rejection, native
+  window integration and fresh installer runs were not exercised live.
+
 # ElevenLabs model refresh (2026-12-02)
 
 - Windows `npm run typecheck` and `npm run build` passed. WSL Ubuntu x64

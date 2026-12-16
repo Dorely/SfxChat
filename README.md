@@ -256,6 +256,33 @@ the whole loop once. Then choose **Save loop as new asset**. The assistant and M
 agents use the same search through `find_loop_points`. Match labels are
 measurements to help choose what to audition, not musical judgment.
 
+### Listen together
+
+1. On a sound card open **Compare & discuss**. Add two or three sounds, or use
+   one as a reference. **Use selection** in the trim editor hands off a region.
+   **Ask about selection** prepares a chat draft so you can check the target and
+   the request before sending.
+2. Choose **Compare**, set a question and adjust the excerpts. **Blind order**
+   hides identities until Reveal. **Match window RMS** attenuates louder windows
+   for comparison. **Try in context** repeats each sound at the same trigger
+   times over an optional background. Keep the combined preview under 30 seconds.
+3. **Prepare comparison** opens a silent Playground review. Play one label, play
+   the sequence, or switch between aligned excerpts at the playhead. Use **Full
+   sound** to check the original channels. Drag on the label strip or enter
+   times to mark a range, save a comment or ask for a change. Search the library
+   for words from the note to audition the moment again.
+4. **Keep** selects the underlying candidate for export. It does not save a cut
+   or change library acceptance. Save a trim as its own asset first to choose a
+   particular cut. **Done** can leave cues undecided.
+
+In Studio choose **Try changes** to suspend autosave, change a layer and
+**Prepare preview** using the Render & export region. **Discard experiment**
+restores the saved arrangement. **Keep as take** commits the edit and stores
+the exact stereo render of that region. The quick listening copy is mono.
+
+See the [agent workflow](docs/agent-workbench.md#listening-and-revisions)
+for the same operations in CLI and MCP.
+
 The assistant can use `analyze_audio` to examine timestamped amplitude
 measurements, detect energy-based event intervals as candidate clip spots,
 estimate tempo, key, and loudness, rank loop points with `find_loop_points`, and
@@ -280,9 +307,12 @@ The initial configurable chat model is `gpt-5.6-sol`, following Lorekeeper. Elev
 music and voice default to the newest model each endpoint lists (older models can be
 pinned deliberately). SFX uses `mp3_44100_128`, optional 0.5–30 second duration, looping,
 and prompt influence. Account availability and output rights are provider-controlled.
-Audio reaches a listening model only as a bounded clip through the assistant's
-capability-gated tool when the model's saved flags allow it, and no aesthetic
-approval is claimed.
+In-app chat can send short mono clips, comparison sequences and temporary
+mixes to the selected model. Unknown audio capability is marked unverified.
+A text-only model can prepare a comparison for you. A successful request
+does not establish that the model heard or judged the clip. Changing model or
+provider withholds prior audio from the next request. Local chat attachments
+remain playable.
 
 ## Data and recovery
 

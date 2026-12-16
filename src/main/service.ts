@@ -5,8 +5,8 @@ import { analysisSchema, clipSchema, generationSchema, loopSearchSchema, loopSea
 import { instructions, midiInstructions, musicInstructions, voiceInstructions, tools, toolSchemas } from './assistant';
 import { parseMidi, writeMidi } from './midi';
 import { MIDI_TICKS_PER_QUARTER, midiCompositionProblem, midiDurationSeconds, midiSummary, type MidiComposition } from '../shared/midi';
-import { floatWav, renderClip, type ClipRender } from './audio';
-import type { Asset, AssetKind, AssetPatch, AssetUpdate, AudioAnalysisInput, LoopSearchInput, LoopSeamInput, AnyGenerationInput, GenerationInput, MusicGenerationInput, ImportEntry, MidiComposeInput, MusicProviderKind, SoundfontSummary, VoiceGenerationInput, VoiceListInput, VoicePage, VoiceModelListInput, VoiceModelCatalog, AudioModelListInput, AudioModelCatalog, SettingsStatus, Snapshot, SpectrogramInput, TrimInput } from '../shared/types';
+import { floatWav, type ClipRender } from './audio';
+import type { Message, CapabilityFlag, Asset, AssetKind, AssetPatch, AssetUpdate, AudioAnalysisInput, LoopSearchInput, LoopSeamInput, AnyGenerationInput, GenerationInput, MusicGenerationInput, ImportEntry, MidiComposeInput, MusicProviderKind, SoundfontSummary, VoiceGenerationInput, VoiceListInput, VoicePage, VoiceModelListInput, VoiceModelCatalog, AudioModelListInput, AudioModelCatalog, SettingsStatus, Snapshot, SpectrogramInput, TrimInput } from '../shared/types';
 import type { DiagnosticLog } from './diagnostics';
 import { diagnosticError } from './providers/errors';
 import { readFile, unlink } from 'node:fs/promises';
@@ -18,7 +18,8 @@ import { isMusicModel, musicModels } from '../shared/music-models';
 
 export interface ChatResult { output: unknown[]; calls: { id: string; name: string; arguments: string }[]; usage?: unknown; requestId?: string | null }
 /** Media a tool produced for the model; bytes stay out of the tool ledger. */
-export interface ToolAttachment { label: string; kind: 'image' | 'audio'; mime: string; base64: string }
+interface ListeningTarget { key: string; label: string; audio: CapabilityFlag }
+export interface ToolAttachment { message?: Message; label: string; kind: 'image' | 'audio'; mime: string; base64: string }
 export interface ToolOutcome { output: string; attachments: ToolAttachment[] }
 /** Provider-reported outcome of one generation, including the provider that produced it. */
 export interface GenerationResult {
@@ -34,8 +35,9 @@ export interface GenerationResult {
   lyrics?: string;
 }
 export interface ServicePorts {
+  listeningTarget(): Promise<ListeningTarget>;
   settings(): Promise<SettingsStatus>;
-  chat(options: { model: string; input: unknown[]; instructions: string; tools: unknown[]; signal: AbortSignal; onText: (text: string) => void }): Promise<ChatResult>;
+  chat(options: { target: string; model: string; input: unknown[]; instructions: string; tools: unknown[]; signal: AbortSignal; onText: (text: string) => void }): Promise<ChatResult>;
   generateEffect(input: GenerationInput, signal: AbortSignal): Promise<GenerationResult>;
   generateMusic(input: MusicGenerationInput, signal: AbortSignal): Promise<GenerationResult>;
   generateVoice(input: VoiceGenerationInput, signal: AbortSignal): Promise<GenerationResult>;
@@ -342,13 +344,6 @@ export class WorkbenchService {
     this.requireOpen();
     return this.media.findLoops(this.store.asset(id, projectId), loopSearchSchema.parse(raw));
   }
-  /** Mono listening clip across a loop's wrap, exactly as a loop render plays it. */
-  async seamClip(asset: Asset, raw: LoopSeamInput) {
-    this.requireOpen();
-    const seam = await this.media.loopSeam(asset, loopSeamSchema.parse(raw));
-    const clip = await renderClip({ channels: seam.channels, sampleRate: seam.sampleRate, decoder: 'loop seam' }, {});
-    return { ...clip, seam: { startFrame: seam.startFrame, endFrame: seam.endFrame, crossfadeFrames: seam.crossfadeFrames, crossfadeSource: seam.crossfadeSource, seamAtSeconds: seam.seamFrame / seam.sampleRate, crossfadeStartSeconds: seam.crossfadeStartFrame / seam.sampleRate, duration: seam.channels[0].length / seam.sampleRate } };
-  }
   async previewSeam(id: string, raw: LoopSeamInput, projectId: string) {
     this.requireOpen();
     const seam = await this.media.loopSeam(this.store.asset(id, projectId), loopSeamSchema.parse(raw));
@@ -416,9 +411,25 @@ export class WorkbenchService {
     const historyKey = `history/${conversationId}`;
     let message = this.store.addMessage(conversationId, 'assistant', '', 'running');
     let round = 0;
+    const pending: { message: Message; parts: unknown[]; index: number }[] = [];
+    const reportAudio = (success: boolean) => {
+      for (const { message, parts, index } of pending.splice(0)) {
+        const included = (parts[index] as {type: string}).type === 'input_audio';
+        const status = !included ? 'Omitted from model context' : success ? 'Sent with successful request' : 'Delivery unconfirmed';
+        this.store.updateMessage({...message,text: status + ' · ' + message.attachments?.[0]?.target});
+      }
+    };
     try {
       const repaired = this.store.repairToolHistory(conversationId, JSON.parse(this.store.setting(historyKey, '[]')));
       const input = repaired.input;
+      const targetKey = 'audio-target/' + conversationId;
+      const recipient = await this.ports.listeningTarget();
+      const target = recipient.key;
+      if (this.store.setting(targetKey, '') !== target) {
+        stripAudio(input);
+        this.store.setSetting(historyKey, JSON.stringify(input));
+        this.store.setSetting(targetKey, target);
+      }
       const live = { input, text: '' }; this.liveContext.set(conversationId, live);
       if (repaired.restoredCallIds.length) this.diagnostics?.record('chat.history_repaired', { conversationId, callIds: repaired.restoredCallIds });
       input.push({ role: 'user', content: [{ type: 'input_text', text }] });
@@ -427,7 +438,8 @@ export class WorkbenchService {
         round++;
         const settings = await this.ports.settings();
         this.diagnostics?.record('chat.request_started', { conversationId, messageId: message.id, round, model: settings.model, input: inputSummary(input) });
-        const response = await this.ports.chat({ model: resolveChatModel(settings.model), input, instructions: this.chatInstructions(conversationId, settings), tools, signal: controller.signal, onText: text => { live.text += text; message.text += text; this.store.updateMessage(message); } });
+        const response = await this.ports.chat({ target, model: resolveChatModel(settings.model), input, instructions: this.chatInstructions(conversationId, settings), tools, signal: controller.signal, onText: text => { live.text += text; message.text += text; this.store.updateMessage(message); } });
+        reportAudio(true);
         this.diagnostics?.record('chat.request_completed', { conversationId, messageId: message.id, round, requestId: response.requestId, callIds: response.calls.map(call => call.id), output: inputSummary(response.output) });
         message.status = 'completed'; this.store.updateMessage(message);
         input.push(...response.output);
@@ -437,13 +449,14 @@ export class WorkbenchService {
           try {
             outcome = controller.signal.aborted
               ? { output: JSON.stringify({ error: 'Turn cancelled before tool dispatch.' }), attachments: [] }
-              : await this.executeTool(conversationId, call, controller.signal);
+              : await this.executeTool(conversationId, call, recipient, controller.signal);
           } catch (error) { outcome = { output: JSON.stringify({ error: this.ports.safeError(error) }), attachments: [] }; }
           input.push({ type: 'function_call_output', call_id: call.id, output: outcome.output });
           if (outcome.attachments.length) {
             const parts: unknown[] = [];
             for (const attachment of outcome.attachments) {
               parts.push({ type: 'input_text', text: `Attached from tool call ${call.id} — ${attachment.label}:` });
+              if (attachment.message) pending.push({message:attachment.message,parts,index:parts.length});
               parts.push(attachment.kind === 'image'
                 ? { type: 'input_image', image_url: `data:${attachment.mime};base64,${attachment.base64}` }
                 : { type: 'input_audio', input_audio: { data: attachment.base64, format: 'wav' } });
@@ -456,17 +469,25 @@ export class WorkbenchService {
         if (!response.calls.length || controller.signal.aborted) break;
         message = this.store.addMessage(conversationId, 'assistant', '', 'running');
       }
+      if (controller.signal.aborted) {
+        reportAudio(false);
+        stripAudio(input);
+        this.store.setSetting(historyKey, JSON.stringify(input));
+      }
       if (controller.signal.aborted && message.status === 'running') { message.status = 'cancelled'; this.store.updateMessage(message); }
       this.store.setTurn(conversationId, controller.signal.aborted ? 'cancelled' : 'completed');
     } catch (error) {
       message.status = controller.signal.aborted ? 'cancelled' : 'failed';
+      reportAudio(false);
+      const failed = this.liveContext.get(conversationId);
+      if (failed) { stripAudio(failed.input); this.store.setSetting(historyKey, JSON.stringify(failed.input)); }
       const reference = this.diagnostics?.record(controller.signal.aborted ? 'chat.cancelled' : 'chat.failed', { conversationId, messageId: message.id, round, error: diagnosticError(error) });
       const detail = round > 1 ? 'Assistant follow-up failed. Completed sounds remain in your library; they have not been regenerated.' : 'Chat request failed.';
       message.text += `\n${controller.signal.aborted ? 'Response stopped.' : `${detail}\n${this.ports.safeError(error)}${logReference(reference)}`}`;
       this.store.updateMessage(message); this.store.setTurn(conversationId, message.status);
     } finally { this.liveContext.delete(conversationId); }
   }
-  async executeTool(conversationId: string, call: { id: string; name: string; arguments: string }, signal?: AbortSignal): Promise<ToolOutcome> {
+  private async executeTool(conversationId: string, call: { id: string; name: string; arguments: string }, recipient: ListeningTarget, signal?: AbortSignal): Promise<ToolOutcome> {
     this.requireOpen();
     const recorded = this.store.beginTool(call.id, conversationId, call.name, call.arguments);
     if (!recorded.fresh) { this.diagnostics?.record('tool.restored', { conversationId, callId: call.id, name: call.name }); return { output: recorded.result ?? JSON.stringify({ error: 'Tool outcome is uncertain; not replayed.' }), attachments: [] }; }
@@ -507,6 +528,11 @@ export class WorkbenchService {
           result = { ...queued, jobs, assets: jobs.flatMap(job => job.assetId ? [this.store.asset(job.assetId, projectId)] : []) };
           break;
         }
+        case 'review_annotate': {
+          const model = recipient.label.slice(0,120);
+          result = await operate(call.name,{...args,model,transport:'SfxChat chat'});
+          break;
+        }
         case 'search_assets': case 'inspect_asset': result = await operate(call.name, args); break;
         case 'analyze_audio': { const { id, ...input } = args as AudioAnalysisInput & { id: string }; result = await operate(call.name, { id, input }); break; }
         case 'find_loop_points': { const { id, ...input } = args as LoopSearchInput & { id: string }; result = await operate(call.name, { id, input }); break; }
@@ -530,45 +556,29 @@ export class WorkbenchService {
           attachments.push({ label: `spectrogram of “${asset.name}” (${interval})`, kind: 'image', mime: 'image/png', base64: png.toString('base64') });
           break;
         }
+        case 'arrangement_preview':
+        case 'audio_compare':
         case 'audio_listen': {
-          const { id, startSeconds, endSeconds, loopSeam } = args as { id: string; startSeconds?: number; endSeconds?: number; loopSeam?: LoopSeamInput };
-          const asset = this.store.asset(id, projectId);
-          if (loopSeam) {
-            if (startSeconds !== undefined || endSeconds !== undefined) throw new Error('Pass either loopSeam or startSeconds/endSeconds, not both.');
-            const clip = await this.seamClip(asset, loopSeam);
-            const label = `Loop seam of “${asset.name}” (${loopSeam.endSeconds.toFixed(2)} s → ${loopSeam.startSeconds.toFixed(2)} s)`;
-            const attachmentId = randomUUID();
-            await this.media.saveChatAttachment(attachmentId, clip.bytes, 'wav');
-            this.store.addMessage(conversationId, 'tool', `Attached the loop seam of “${asset.name}” for listening (end ${loopSeam.endSeconds.toFixed(2)} s wrapping to ${loopSeam.startSeconds.toFixed(2)} s).`, 'completed', [
-              { id: attachmentId, kind: 'audio', label, mediaType: 'audio/wav', bytes: clip.bytes.length, duration: clip.seam.duration, sampleRate: clip.sampleRate }
-            ]);
-            result = {
-              attachmentId,
-              clip: { duration: clip.seam.duration, seamAtSeconds: clip.seam.seamAtSeconds, crossfadeStartSeconds: clip.seam.crossfadeStartSeconds, sampleRate: clip.sampleRate, channels: 1, encoding: 'wav16', bytes: clip.bytes.length },
-              loop: { startFrame: clip.seam.startFrame, endFrame: clip.seam.endFrame, crossfadeFrames: clip.seam.crossfadeFrames, crossfadeSource: clip.seam.crossfadeSource },
-              note: `The attached WAV is what a loop render (trim_asset loop:true with this crossfadeMs) plays across its wrap: the end of the loop, the wrap ${clip.seam.seamAtSeconds.toFixed(3)} s into the clip, then the loop's opening. The crossfade (${clip.seam.crossfadeStartSeconds.toFixed(3)} s in) blends ${clip.seam.crossfadeSource === 'after-end' ? 'the opening with the audio that follows the loop end' : 'the end into the audio that precedes the loop start'}, so the loop keeps its exact length. Downmixed to mono 16-bit PCM. Listening is an observation at the provider model's fidelity; the user audition decides.`
-            };
-            attachments.push({ label: `loop seam of “${asset.name}”`, kind: 'audio', mime: 'audio/wav', base64: clip.bytes.toString('base64') });
-            break;
+          const { id, ...input } = args as Record<string, unknown>;
+          if (recipient.audio === false) {
+            if (call.name !== 'audio_compare') throw new Error('Audio is unavailable for this model.');
+            input.metadataOnly = true;
           }
-          const clip = asset.format === 'mid'
-            ? await this.ports.renderMidi(asset, { ...(startSeconds === undefined ? {} : { startSeconds }), ...(endSeconds === undefined ? {} : { endSeconds }) })
-            : await this.media.clip(asset, { ...(startSeconds === undefined ? {} : { startSeconds }), ...(endSeconds === undefined ? {} : { endSeconds }) });
-          const clipStart = clip.startFrame / clip.sampleRate;
-          const clipEnd = clip.endFrame / clip.sampleRate;
-          const attachmentId = randomUUID();
-          await this.media.saveChatAttachment(attachmentId, clip.bytes, 'wav');
-          this.store.addMessage(conversationId, 'tool', `Attached ${(clipEnd - clipStart).toFixed(2)} s of “${asset.name}” for listening (${clipStart.toFixed(2)}–${clipEnd.toFixed(2)} s).`, 'completed', [
-            { id: attachmentId, kind: 'audio', label: `Audio clip of “${asset.name}” (${clipStart.toFixed(2)}–${clipEnd.toFixed(2)} s)`, mediaType: 'audio/wav', bytes: clip.bytes.length, startSeconds: clipStart, endSeconds: clipEnd, duration: clipEnd - clipStart, sampleRate: clip.sampleRate }
-          ]);
-          result = {
-            attachmentId,
-            clip: { startSeconds: clipStart, endSeconds: clipEnd, duration: clipEnd - clipStart, sampleRate: clip.sampleRate, channels: 1, encoding: 'wav16', bytes: clip.bytes.length },
-            note: asset.format === 'mid'
-              ? 'The attached WAV is this clip rendered through the bundled General MIDI bank, downmixed to mono 16-bit PCM. It is an observation of that render, not of a live performance; the written notes remain the primary evidence, and the user audition decides quality.'
-              : 'The attached WAV covers exactly this decoded-source window, downmixed to mono 16-bit PCM. Listening through the provider is an observation at its fidelity; the user audition decides quality.'
-          };
-          attachments.push({ label: `audio clip of “${asset.name}” (${clipStart.toFixed(2)}–${clipEnd.toFixed(2)} s)`, kind: 'audio', mime: 'audio/wav', base64: clip.bytes.toString('base64') });
+          const { media, ...meta } = await operate(call.name, call.name === 'audio_listen' ? { id, input } : input) as import('../shared/listening').Audible;
+          result = meta;
+          if (!media) break;
+          const attachmentId = randomUUID(), bytes = Buffer.from(media.data, 'base64');
+          const label = call.name === 'arrangement_preview' ? 'Temporary arrangement preview' : meta.timeline
+            ? 'Comparison · ' + meta.timeline.map(t => `${t.label} ${t.start.toFixed(2)}–${t.end.toFixed(2)} s`).join(' / ')
+            : `${this.store.asset(String(id), projectId).name} · ${meta.clip?.startSeconds === undefined ? 'loop wrap' : `${meta.clip.startSeconds.toFixed(2)}–${meta.clip.endSeconds?.toFixed(2)} s`}`;
+          await this.media.saveChatAttachment(attachmentId, bytes, 'wav');
+          const target = recipient.label;
+          const message = this.store.addMessage(conversationId, 'tool', `Prepared audio for ${target}`, 'completed', [{
+            id: attachmentId, kind: 'audio', label, mediaType: 'audio/wav', bytes: bytes.length, target, comparisonId: meta.comparisonId,
+            startSeconds: meta.clip?.startSeconds, endSeconds: meta.clip?.endSeconds, duration: meta.duration ?? meta.clip?.duration, sampleRate: meta.sampleRate ?? meta.clip?.sampleRate
+          }]);
+          result = { ...meta, attachmentId, note: 'Mono listening copy. Assess only audio you actually receive.' };
+          attachments.push({ message, label, kind: 'audio', mime: 'audio/wav', base64: media.data });
           break;
         }
         case 'update_asset': result = await operate(call.name, args); break;
@@ -610,6 +620,10 @@ function logReference(reference: string | null | undefined): string {
   return reference ? `\nDiagnostic reference: ${reference}. Open Settings → Open diagnostic logs for details.` : '';
 }
 
+function stripAudio(items: any[]) {
+  for (const item of items) if (Array.isArray(item?.content)) item.content = item.content.map((part: any) =>
+    part?.type === 'input_audio' ? { type: 'input_text', text: '[Previous audio withheld. Ask before sharing again.]' } : part);
+}
 const MEDIA_BUDGET: Record<'input_image' | 'input_audio', number> = { input_image: 8, input_audio: 3 };
 const MEDIA_MARKER: Record<'input_image' | 'input_audio', string> = {
   input_image: '[spectrogram image removed from context to bound size; call spectrogram_view again to re-attach]',

@@ -8,9 +8,9 @@ is recorded in [verification](docs/verification.md).
 | File | Responsibility |
 | --- | --- |
 | [src/shared/arrangement.ts](src/shared/arrangement.ts) | Arrangement, source, parameter and patch contracts; validation and tempo conversion. |
-| [src/shared/arrangement-operations.ts](src/shared/arrangement-operations.ts) | Shared discovery/edit/render schemas and musical transformations. |
+| [src/shared/arrangement-operations.ts](src/shared/arrangement-operations.ts) | Shared discovery/edit/preview/keep/render schemas and musical transformations. |
 | [src/shared/sound-engine.ts](src/shared/sound-engine.ts), [soundfont-engine.ts](src/shared/soundfont-engine.ts) | Shared block scheduling, instruments/effects and WASM SoundFont lifecycle. |
-| [src/main/arrangements.ts](src/main/arrangements.ts) | Schema-v6 document/history/job ownership, pinned dependencies, packages and MIDI export. |
+| [src/main/arrangements.ts](src/main/arrangements.ts) | Schema-v6 document/history/job ownership, temporary revision previews and keep, pinned dependencies, packages and MIDI export. |
 | [src/main/arrangement-render-worker.ts](src/main/arrangement-render-worker.ts) | Offline streaming mix/stem/variation rendering and encoded-file diagnostics. |
 | [src/main/wav-reader.ts](src/main/wav-reader.ts) | Bounded WAV range decoding and streaming full-length analysis. |
 | [src/renderer/ArrangementStudio.tsx](src/renderer/ArrangementStudio.tsx), [arrangement.css](src/renderer/arrangement.css) | Manual arrangement, note/drum, instrument, mixer, automation, revision and export editors. |
@@ -43,7 +43,7 @@ is recorded in [verification](docs/verification.md).
 | [docs/verification.md](docs/verification.md) | Dated manual, live, and build evidence with explicit gaps. |
 | [docs/implementation-plan.md](docs/implementation-plan.md) | Accepted v0.1 scope, delivery sequence, and verification requirements. |
 | [docs/roadmap.md](docs/roadmap.md) | Accepted music and sound-tool phases, UI principles, and verification approach. |
-| [docs/listening-workflow.md](docs/listening-workflow.md) | Design proposal for agent listening, targeted revisions and shared audio comparisons. |
+| [docs/listening-workflow.md](docs/listening-workflow.md) | Listening design, rationale, examples, shipping scope and acceptance checks. |
 | [docs/sources.md](docs/sources.md) | Source locations, revision/date/hash provenance, copy policy, and original documentation links. |
 | [docs/research/agentic-audio-editing.md](docs/research/agentic-audio-editing.md) | Dated primary-source research, timing/representation limitations, and trimming design decisions. |
 | [docs/research/audio-decoding.md](docs/research/audio-decoding.md) | Pinned MP3 decoder behavior, source revisions, licenses, and rebuild materials. |
@@ -106,6 +106,8 @@ is recorded in [verification](docs/verification.md).
 | [src/main/providers/generic/capabilities.ts](src/main/providers/generic/capabilities.ts) | Capability probes, max-tokens discovery, vision/audio flags, and tool filtering. |
 | [src/main/store.ts](src/main/store.ts) | SQLite schema v6 migrations, project reviews/shared Playground, lifecycle locks/history, workspace deletion and request replay, FTS5, assets, conversations, jobs, tool ledger, and recovery. |
 | [src/main/media.ts](src/main/media.ts) | Original/chat storage, import, integrity checks, PCM16 conversion, serialized editing/analysis, bounded decoded cache, streamed/decoded frame sources, and cached musical features for analysis, loop search, and seam renders. |
+| [src/shared/listening.ts](src/shared/listening.ts) | Comparison recipes, timelines, annotation and media contracts. |
+| [src/main/listening.ts](src/main/listening.ts) | Bounded audition, scene mixing, comparison replay and source mapping for notes. |
 | [src/main/audio.ts](src/main/audio.ts) | Bounded MP3/WAV decode, timestamped amplitude windows, energy event detection, loop-seam probing, exact sample-frame trims, loop crossfades, fades, mono WAV clip rendering, and float32 WAV rendering. |
 | [src/main/png.ts](src/main/png.ts) | Minimal 8-bit RGB PNG encoder over Node zlib (filter 0 scanlines, hand-rolled CRC32 and chunks). |
 | [src/main/spectrogram.ts](src/main/spectrogram.ts) | STFT spectrogram rendering over the shared DSP: full-scale-dB scaling, colormap, time/frequency grid, and exact mapping. |
@@ -117,7 +119,7 @@ is recorded in [verification](docs/verification.md).
 | [src/main/soundfont.ts](src/main/soundfont.ts) | SoundFont bank resolution, SF2 preset enumeration, and cached bank identity for MIDI playback. |
 | [src/main/midi-render.ts](src/main/midi-render.ts) | Serialized helper-backed MIDI-to-audio rendering with a bounded on-disk cache. |
 | [src/main/validation.ts](src/main/validation.ts) | Runtime validation of privileged operations and generation inputs. |
-| [src/main/service.ts](src/main/service.ts) | Shared library operations, project-scoped snapshots, sequential generation jobs, chat turns, capability-gated media attachments (transcript cards, history eviction), and tool execution. |
+| [src/main/service.ts](src/main/service.ts) | Shared library operations, project-scoped snapshots, sequential generation jobs, chat turns, target-bound media attachments, request status and history eviction, and tool execution. |
 | [src/main/diagnostics.ts](src/main/diagnostics.ts) | Rotating local JSONL records, diagnostic references, and credential redaction. |
 | [src/main/providers/errors.ts](src/main/providers/errors.ts) | Bounded provider error parsing, request IDs, readable failures, and safe diagnostic fields. |
 | [src/main/assistant.ts](src/main/assistant.ts) | Composition of canonical guidance and internal assistant tool adapters. |
@@ -146,7 +148,7 @@ is recorded in [verification](docs/verification.md).
 | [docs/chimera-integration.md](docs/chimera-integration.md) | Migration recipe for Chimera's raw API and HTML audition workflow; no sibling edits. |
 | [docs/research/agent-runtime.md](docs/research/agent-runtime.md) | Pinned runtime/encoder rebuild, official sources and guidance extraction provenance. |
 | [src/cli/index.ts](src/cli/index.ts) | JSON CLI, on-demand desktop startup, authenticated client, stdio MCP tools/media/resources, bounded review notification watches, and the `watch-review` JSON-lines stream. |
-| [src/main/operations.ts](src/main/operations.ts) | Shared schemas/dispatch, project scopes, deletion, validation, and default cue-sheet presentation with separate save/UI outcomes. |
+| [src/main/operations.ts](src/main/operations.ts) | Shared schemas/dispatch, compact asset and moment search, project scopes, deletion, validation, and default cue-sheet presentation with separate save/UI outcomes. |
 | [src/main/bridge.ts](src/main/bridge.ts) | Private named-pipe endpoint, authenticated framing and protected discovery. |
 | [src/main/ui-port.ts](src/main/ui-port.ts) | Explicit renderer commands, acknowledgment, visibility stop and actual playback status. |
 | [src/main/exporter.ts](src/main/exporter.ts) | Integrity-checked original/WAV/Vorbis exports, cue packs, provenance and incomplete manifests. |
@@ -156,6 +158,10 @@ is recorded in [verification](docs/verification.md).
 | [src/shared/native.ts](src/shared/native.ts) | Narrow bounded helper transport for Windows DPAPI and directory ACL operations. |
 | [src/shared/platform.ts](src/shared/platform.ts) | Windows/Linux executable names and the per-user profile location shared by app and CLI. |
 | [src/renderer/AudioCard.tsx](src/renderer/AudioCard.tsx) | Shared sound-card frame, lazy cached waveforms, memoized MIDI roll, seekable waveform with playhead and loop-start marker, Play/Pause and Stop, time readout, and Loop/gain controls on the shared player for libraries, Playground, inspector and cue reviews. |
+| [src/renderer/workbench.ts](src/renderer/workbench.ts) | Renderer operation client and error translation. |
+| [src/renderer/Comparison.tsx](src/renderer/Comparison.tsx) | Comparison editor, one-shot audition, cue choices and timed feedback. |
+| [src/renderer/ListeningActions.tsx](src/renderer/ListeningActions.tsx) | Selection tray, reference and chat handoff, review links and searchable moment playback. |
+| [src/renderer/listening.css](src/renderer/listening.css) | Comparison, selection and note controls. |
 | [src/renderer/ReviewPanel.tsx](src/renderer/ReviewPanel.tsx) | Cue-grouped cards, project-wide active/archive launcher, per-card playback subscriptions, lazy library pickers, Done/reopen, references, preview settings, immediate decision saves, notes/drafts, stale revisions and pack export. |
 | [src/renderer/audition.ts](src/renderer/audition.ts) | Shared single-source WebAudio player for every card and preview: pause/resume, stop, seeking, live Loop over a loop render's recorded region and live gain, card-scoped subscriptions, cancellable loading and lifecycle reports. |
 | [src/renderer/AgentSettings.tsx](src/renderer/AgentSettings.tsx) | Scoped integration installation, explicit MCP registration, status and previews. |

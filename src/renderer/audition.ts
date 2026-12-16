@@ -11,7 +11,7 @@ export interface AuditionRequest {
   assetId?: string; url?: string;
   /** Set for review cards so the agent can read actual playback status. */
   sessionId?: string; reviewId?: string;
-  gainDb: number; loop: boolean; region?: LoopRegion | null;
+  endAt?: number; gainDb: number; loop: boolean; region?: LoopRegion | null;
 }
 export interface AuditionState extends PlaybackState { key?: string; position?: number; duration?: number; loading?: boolean }
 
@@ -90,7 +90,8 @@ export class AuditionPlayer {
     const position = Math.max(0, Math.min(offset, buffer.duration - 0.001));
     node.onended = () => { if (this.epoch === epoch) this.stop(); };
     current.startedAt = context.currentTime; current.offset = position;
-    node.start(current.startedAt, position);
+    if (current.request.endAt !== undefined) node.start(current.startedAt, position, Math.max(0, current.request.endAt - position));
+    else node.start(current.startedAt, position);
     this.report(this.state('playing'));
     let lastUpdate = 0;
     const tick = (now: number) => {

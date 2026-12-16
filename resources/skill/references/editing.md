@@ -100,6 +100,29 @@ playback then play the intro once and repeat from there, and WAV export embeds i
 Imports already read WAV smpl loops and Ogg LOOPSTART/LOOPLENGTH tags. Preserve
 quiet attacks and decay tails unless removal was requested. Report the retained
 interval and new asset; use set_playground to compare source and trim when helpful.
-Further refinement can use prompt-based regeneration. Sound effects are generated
-through ElevenLabs and music through the configured music provider; mixing tracks
-and assembling a scene are not available.
+For a controlled revision use an editable local arrangement, layer sampled
+regions from the original assets and adjust one track. Keep other material fixed.
+Use arrangement_preview before committing a take. Choose provider regeneration
+only within the authorized route and budget.
+
+## Listening copies
+
+Use audio_listen with id and input containing startSeconds/endSeconds, optional
+fadeInMs/fadeOutMs and channel (mono, left or right). For a saved loop use
+savedLoop:true instead of a range. For a note use reviewId and annotationId.
+A point gets brief surrounding context. Use audio_compare for a mix note.
+In-app audio_listen takes the input fields directly alongside id.
+Read returned bounds and source/clip hashes. The 30 second cap can be shorter at
+high rates. A mono copy cannot settle stereo placement. For long music, name
+passages such as opening, transition and ending and say which you heard. For
+speech, listen to the same line with surrounding context, then check any unclear
+words against the exact script.
+
+Use audio_compare with items of {assetId, startSeconds, endSeconds} in the same
+project. The whole WAV including gapMs (400 by default) fits in 30 seconds.
+Use levels "match-window-rms" to reduce level bias for comparable active windows.
+Check warnings and gains. Use original levels for dynamics and balance.
+Set aligned:true only for equivalent positions. For repeated effects try mode
+"scene", triggers [0,0.35,0.7,1.05,1.4] and optionally background
+{assetId,startSeconds,gainDb}. A loopStart and loopEnd on each item in absolute
+source seconds include entry, two wraps and release. Compare against isolated hits.

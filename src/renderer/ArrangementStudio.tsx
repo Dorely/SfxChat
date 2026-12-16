@@ -31,11 +31,13 @@ import type { Snapshot } from "../shared/types";
 import type { ArrangementJob } from "../main/arrangements";
 import type { AuditionPlayer } from "./audition";
 import { ArrangementPlayer } from "./arrangement-player";
-import { workbench } from "./ReviewPanel";
+import { CardActions } from './ListeningActions';
+import { audioUrl } from './Comparison';
+import { workbench } from "./workbench";
 import "./arrangement.css";
 
 const uid = () => crypto.randomUUID();
-const draftCache = new Map<string, {record: ArrangementRecord; draft: Arrangement}>();
+const draftCache = new Map<string, {record: ArrangementRecord; draft: Arrangement; trying: boolean}>();
 const parameterLabel = (key: string) => ({ gain: 'Level', attack: 'Attack (s)', decay: 'Decay (s)', release: 'Release (s)', cutoff: 'Cutoff (Hz)', detune: 'Detune (cents)', lfoRate: 'Modulation rate (Hz)', lfoDepth: 'Modulation depth', fmRatio: 'FM ratio', fmIndex: 'FM amount', rootPitch: 'Root MIDI note', sampleStart: 'Region start (s)', sampleEnd: 'Region end (s; 0 = full)', grainSize: 'Grain length (s)', grainDensity: 'Grains per second', grainSpread: 'Grain spread', pitchFall: 'Pitch fall (semitones)', program: 'GM program (0–127)', bank: 'Bank (128 = drums)', expression: 'Expression', pedal: 'Sustain pedal', pitchBend: 'Pitch bend (semitones)', threshold: 'Threshold (dB)', time: 'Delay time (s)', eqDb: 'Low-band gain (dB)' } as Record<string, string>)[key] ?? key[0].toUpperCase() + key.slice(1);
 const integerParameter = (key: string) => ['program', 'bank', 'expression', 'pedal', 'rootPitch', 'loop', 'reverse'].includes(key);
 const panelHelp: Record<string, [string, string]> = {
@@ -260,6 +262,15 @@ export default function ArrangementStudio({
   const [jobs, setJobs] = useState<ArrangementJob[]>([]),
     [history, setHistory] = useState<Omit<ArrangementRecord, "document">[]>([]),
     [compare, setCompare] = useState<ArrangementRecord | null>(null);
+  const [trying,setTrying] = useState(draftCache.get(projectId)?.trying ?? false);
+  const [trial,setTrial] = useState<{previewId:string; data:string; fingerprint:string}>();
+  const [trialUrl,setTrialUrl] = useState('');
+  useEffect(()=>{
+    if (!trial) { setTrialUrl(''); return; }
+    const url = audioUrl(trial.data);
+    setTrialUrl(url);
+    return ()=>{if (audition.isCurrent(trial.previewId)) audition.stop(); audition.forget(url); URL.revokeObjectURL(url);};
+  },[trial]);
   const [renderInput, setRenderInput] = useState(renderSchema.parse({})),
     [transform, setTransform] = useState(
       transformSchema.parse({ patternId: "", mode: "transpose", amount: 12 }),
@@ -306,6 +317,7 @@ export default function ArrangementStudio({
     setJobs(jobs);
   };
   const accept = (next: ArrangementRecord) => {
+    setTrying(false); setTrial(undefined);
     setRecord(next);
     setDraft(structuredClone(next.document));
     selectTrack((id) =>
@@ -320,8 +332,8 @@ export default function ArrangementStudio({
     );
   };
   useEffect(() => {
-    if (record && draft) draftCache.set(record.projectId, {record, draft});
-  }, [record, draft]);
+    if (record && draft) draftCache.set(record.projectId, {record, draft, trying});
+  }, [record, draft, trying]);
   const load = (id: string) =>
     run(async () => {
       if (draft && record && JSON.stringify(draft) !== JSON.stringify(record.document)) throw new Error('Save or discard your draft before opening another revision.');
@@ -399,8 +411,7 @@ export default function ArrangementStudio({
   const rollLow = Math.min(36, ...(pattern?.notes.map(n => n.pitch) ?? [])), rollHigh = Math.max(84, ...(pattern?.notes.map(n => n.pitch) ?? [])), rollRows = rollHigh - rollLow + 1;
   const page = Math.min(notePage, Math.max(0, Math.ceil((pattern?.notes.length ?? 0) / 128) - 1));
   useEffect(() => setNotePage(0), [selectedPattern]);
-  const save = async () => {
-    if (!record || !draft) return;
+  const changes = (record: ArrangementRecord, draft: Arrangement) => {
     const parsed = validateArrangement(draft),
       old = record.document;
     const edits: unknown[] = [
@@ -433,6 +444,35 @@ export default function ArrangementStudio({
         if (!parsed[collection].some((x) => x.id === entry.id))
           edits.push({ type: "remove", collection, id: entry.id });
     }
+    return edits;
+  };
+  const fingerprint = trying ? JSON.stringify([record?.id,record?.revision,draft,renderInput]) : '';
+  useEffect(()=>{
+    if(trial && trial.fingerprint !== fingerprint) { setTrial(undefined);setNotice('Preview changed. Prepare it again to hear or keep the new mix.'); }
+  },[trial,fingerprint]);
+  const prepareTrial = () => run(async()=>{
+    if (!record || !draft) return;
+    const result = await workbench<{previewId:string; media:{data:string}}>('arrangement_preview',{
+      projectId, arrangementId:record.id, expectedRevision:record.revision, edits:changes(record,draft),
+      input:{...renderInput,stems:false,variations:1}
+    });
+    setTrial({previewId:result.previewId,data:result.media.data,fingerprint});
+    setNotice('Temporary mix ready. Play the mono preview or keep the stereo take.');
+  });
+  const keepTrial = () => run(async()=>{
+    if (!record || !trial || trial.fingerprint !== fingerprint) return;
+    const result = await workbench<{record:ArrangementRecord}>('arrangement_keep_preview',{
+      projectId, arrangementId:record.id,expectedRevision:record.revision,previewId:trial.previewId
+    });
+    undo.current.push(record.revision); redo.current=[];
+    if (JSON.stringify(draftRef.current)===JSON.stringify(draft)) { accept(result.record); setTrying(false); }
+    else setRecord(result.record);
+    setTrial(undefined);
+    setNotice('Saved the revision and stereo take to the library and Playground.');
+  });
+  const save = async () => {
+    if (!record || !draft) return;
+    const edits = changes(record,draft);
     const next = await workbench<ArrangementRecord>("arrangement_edit", {
       projectId,
       arrangementId: record.id,
@@ -449,7 +489,7 @@ export default function ArrangementStudio({
   const dirty =
     !!record && JSON.stringify(draft) !== JSON.stringify(record.document);
   useEffect(() => {
-    if (!dirty || busy || dragging || !draft) return;
+    if (trying || !dirty || busy || dragging || !draft) return;
     const fingerprint = JSON.stringify(draft);
     if (failedSave.current === fingerprint) return;
     const timer = window.setTimeout(() => {
@@ -457,7 +497,7 @@ export default function ArrangementStudio({
       void run(save).then(result => { if (result) failedSave.current = ''; });
     }, 650);
     return () => window.clearTimeout(timer);
-  }, [draft, record, busy, dragging]);
+  }, [draft, record, busy, dragging, trying]);
   useEffect(() => {
     const release = () => setDragging(false);
     window.addEventListener('pointerup', release);
@@ -544,7 +584,7 @@ export default function ArrangementStudio({
           <>
             <button
               className="primary-button"
-              disabled={!dirty || busy}
+              disabled={trying || !dirty || busy}
               onClick={() => void run(save)}
             >
               Save changes
@@ -567,9 +607,21 @@ export default function ArrangementStudio({
               Redo
             </button>
             <span>
-              {busy ? 'Working…' : dirty ? 'Draft · saving after edit' : `Saved · revision ${record.revision}`}
+              {busy ? 'Working…' : trying ? 'Temporary · autosave off' : dirty ? 'Draft · saving after edit' : `Saved · revision ${record.revision}`}
             </span>
             <button disabled={busy || dirty} onClick={() => void load(record.id)}>Reload</button>
+            <button aria-pressed={trying} disabled={busy || (!trying && dirty)} onClick={()=>{
+              if (trying) { setDraft(structuredClone(record.document)); setTrial(undefined); }
+              setError(''); setNotice(''); setTrying(!trying);
+            }}>{trying?'Discard experiment':'Try changes'}</button>
+            {trying && <>
+              <button disabled={busy} title="Set a range in Render & export. Up to 30 seconds with tail." onClick={prepareTrial}>Prepare preview</button>
+              {trial && trialUrl && trial.fingerprint===fingerprint && <>
+                <button disabled={busy} onClick={()=>{player.current?.stop();void audition.play({key:trial.previewId,url:trialUrl,gainDb:0,loop:false}).catch(e=>setError(String(e)))}}>Play preview</button>
+                <button onClick={()=>audition.stop()}>Stop preview</button>
+                <button className="primary-button" disabled={busy} onClick={keepTrial}>Keep as take</button>
+              </>}
+            </>}
             {dirty && <button disabled={busy} onClick={() => { setDraft(structuredClone(record.document)); setError(''); }}>Discard draft</button>}
           </>
         )}
@@ -2146,6 +2198,10 @@ export default function ArrangementStudio({
                       {job.error && <span>{job.error}</span>}
                     </div>
                   ))}
+                  {renderInfo?.assetIds.map(id=>{
+                    const asset=snapshot.assets.find(a=>a.id===id);
+                    return asset && <div className="arr-row" key={id}>{asset.name}<CardActions asset={asset}/></div>;
+                  })}
                   {renderInfo && (
                     <pre>
                       {JSON.stringify(

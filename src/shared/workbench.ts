@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export const cueSchema = z.object({
+  comparisonId: z.string().uuid().optional(), question: z.string().max(500).optional(), recommendation: z.string().max(2000).optional(),
   key: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/),
   label: z.string().trim().min(1).max(200), brief: z.string().max(10000).default(''),
   candidates: z.array(z.object({ assetId: z.string().uuid(), label: z.string().max(200).default(''), notes: z.string().max(10000).default(''), gainDb: z.number().min(-60).max(12).default(0) }).strict()).max(128),
@@ -20,6 +21,7 @@ export type ReviewContent = z.infer<typeof boardInputSchema>;
 export interface ReviewStamp { origin: 'user' | 'agent'; at: string; revision: number }
 export interface CueAudit { decision: ReviewStamp; notes: ReviewStamp; candidates: Record<string, ReviewStamp> }
 export interface ReviewBoard extends ReviewContent {
+  annotations?: import('./listening').Annotation[];
   status: 'active' | 'completed'; completedAt: string | null; completedBy: 'user' | 'agent' | null;
   cueAudit: Record<string, CueAudit>;
   id: string; projectId: string; revision: number; createdAt: string; updatedAt: string; origin: 'user' | 'agent';

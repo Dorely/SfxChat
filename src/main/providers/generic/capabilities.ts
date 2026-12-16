@@ -203,6 +203,8 @@ export const TOOL_CAPABILITIES: Record<string, ToolCapability> = {
   inspect_jobs: 'text',
   spectrogram_view: 'vision',
   audio_listen: 'audio',
+  audio_compare: 'text', // Metadata only when audio is unavailable.
+  arrangement_preview: 'audio',
 };
 
 export function toolsForModel(model: ChatModelRecord | { vision: ChatModelRecord['vision']; audio: ChatModelRecord['audio'] }, tools: { name?: string }[] | unknown[]): unknown[] {
@@ -216,6 +218,7 @@ export function toolsForModel(model: ChatModelRecord | { vision: ChatModelRecord
 }
 
 export function capabilityNote(model: ChatModelRecord | { vision: ChatModelRecord['vision']; audio: ChatModelRecord['audio'] }): string {
+  if (model.audio === 'unknown') return (model.vision === false ? 'Images unavailable. ' : '') + 'Audio support is unverified. Only assess attachments you actually receive.';
   if (model.vision === false && model.audio === false) return 'The active model cannot view images or receive audio. Do not claim otherwise.';
   if (model.vision === false) return 'The active model cannot view images. Do not claim otherwise.';
   if (model.audio === false) return 'The active model cannot receive audio. Do not claim otherwise.';

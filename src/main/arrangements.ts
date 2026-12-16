@@ -32,7 +32,8 @@ import { WorkbenchError } from "../shared/workbench";
 import type { WorkbenchService } from "./service";
 import type { SoundfontInfo } from "./soundfont";
 import type { Asset } from "../shared/types";
-import { decodeAudio } from "./audio";
+import { audioBlock } from "./listening";
+import { decodeAudio, renderClip } from "./audio";
 import { parseMidi, writeArrangementMidi } from "./midi";
 import generalUserLicense from '../../resources/soundfonts/GeneralUser-GS-LICENSE.txt?raw';
 
@@ -60,7 +61,18 @@ async function fileHash(path: string) {
   for await (const chunk of createReadStream(path)) hash.update(chunk);
   return hash.digest("hex");
 }
+interface Preview {
+  record: ArrangementRecord;
+  input: RenderInput;
+  bytes: Buffer;
+  hashes: Record<string,string>;
+  diagnostics: unknown;
+}
+
 export class Arrangements {
+  private previews = new Map<string, Preview>();
+  private previewWorker?: Worker;
+  private previewQueue: Promise<unknown> = Promise.resolve();
   private running?: {
     worker: Worker;
     job: ArrangementJob;
@@ -91,7 +103,9 @@ export class Arrangements {
   async close() {
     this.stopped = true;
     this.running?.worker.postMessage("cancel");
-    await this.pumpDone;
+    this.previewWorker?.postMessage('cancel');
+    await Promise.all([this.pumpDone, this.previewQueue]);
+    this.previews.clear();
     for (const row of this.db.prepare("SELECT json FROM arrangement_jobs WHERE json_extract(json,'$.status')='queued'").all()) this.saveJob({ ...parse<ArrangementJob>(row), status: 'cancelled', error: 'App closed before rendering.' });
   }
   private get db() {
@@ -127,8 +141,9 @@ export class Arrangements {
     projectId: string,
     doc: Arrangement,
     origin: "user" | "agent",
-    id = randomUUID(),
+    id: string = randomUUID(),
     expected?: number,
+    registered?: (record: ArrangementRecord) => void,
   ) {
     doc = validateArrangement(doc);
     if (doc.tracks.some(t => t.instrument.type === 'soundfont')) {
@@ -169,6 +184,7 @@ export class Arrangements {
       this.db
         .prepare("INSERT INTO arrangement_history VALUES (?,?,?)")
         .run(id, record.revision, JSON.stringify(record));
+      registered?.(record);
       this.service.store.notify();
       return record;
     })();
@@ -360,6 +376,15 @@ export class Arrangements {
           origin,
         );
       }
+      case "arrangement_preview":
+      case "arrangement_keep_preview": {
+        const pending = this.previewQueue.then<unknown>(() => {
+          if (this.stopped) throw new Error('App is closing.');
+          return name === 'arrangement_preview' ? this.preview(a) : this.keepPreview(a, origin);
+        });
+        this.previewQueue = pending.catch(() => undefined);
+        return pending;
+      }
       case "arrangement_render": {
         const signature = JSON.stringify({
           arrangementId,
@@ -497,6 +522,85 @@ export class Arrangements {
     if (createHash('sha256').update(bytes).digest('hex') !== hash) throw new Error('Pinned SoundFont integrity failed.');
     return bytes;
   }
+  private async preview(a: Record<string, any>) {
+    const record = this.get(a.projectId, a.arrangementId);
+    if (record.revision !== a.expectedRevision) throw new WorkbenchError('REVISION_CONFLICT', 'Reload before previewing.');
+    const doc = applyEdits(record.document, a.edits);
+    for (const id of [...(a.solo ?? []), ...(a.mute ?? [])])
+      if (!doc.tracks.some(t => t.id === id)) throw new Error('Unknown track in solo or mute.');
+    for (const track of doc.tracks) {
+      if (a.solo) track.solo = a.solo.includes(track.id);
+      if (a.mute) track.mute = a.mute.includes(track.id);
+    }
+    const input: RenderInput = a.input;
+    if (input.seed !== undefined) doc.seed = input.seed;
+    if (input.stems || input.variations !== 1) throw new Error('Preview one mix at a time.');
+    const section = doc.sections.find(s => s.id === input.sectionId);
+    if (input.sectionId && !section) throw new Error('Unknown section.');
+    const start = input.startBeat ?? section?.start ?? 0;
+    const end = input.endBeat ?? (section ? section.start + section.length : doc.length);
+    if (start >= end || end > doc.length || beatSeconds(doc,end) - beatSeconds(doc,start) + (input.loop ? 0 : input.tailSeconds) > 30)
+      throw new Error('Choose a region up to 30 seconds including the tail.');
+    if (doc.tracks.some(t=>t.instrument.type==='soundfont') && !doc.soundfontHash) {
+      const font = await this.font();
+      await mkdir(join(this.service.media.root, 'banks'), {recursive:true});
+      await writeFile(this.bankPath(font.hash), await readFile(font.path), {flag:'wx'}).catch(e=>{if(e.code!=='EEXIST') throw e;});
+      doc.soundfontHash = font.hash;
+    }
+    record.document = doc;
+    const { samples, hashes, bank } = await this.loadResources(record);
+    const previewId = randomUUID(), path = join(this.service.media.root, previewId + '.partial');
+    await mkdir(this.service.media.root, { recursive: true });
+    if(this.stopped) throw new Error('App is closing.');
+    const worker = this.previewWorker = new Worker(join(__dirname, 'arrangement-render-worker.cjs'), {
+      workerData: { document: doc, input, samples, bank, outputs: [{path, seed: input.seed ?? doc.seed, name: doc.name}] }
+    });
+    try {
+      const result = await new Promise<{hash: string; diagnostics: unknown}>((accept,reject) => {
+        worker.on('message',m=>{ if (m.done) accept(m.done[0]); if (m.error) reject(new Error(m.error)); });
+        worker.on('error',reject);
+        worker.on('exit',code=>reject(new Error('Preview worker exited ('+code+').')));
+      });
+      const bytes = await readFile(path);
+      if (createHash('sha256').update(bytes).digest('hex') !== result.hash) throw new Error('Preview integrity failed.');
+      const clip = await renderClip(await decodeAudio(bytes,'wav'),{});
+      this.service.store.project(record.projectId);
+      while (this.previews.size >= 6) this.previews.delete(this.previews.keys().next().value!);
+      this.previews.set(previewId,{record,input,bytes,hashes,diagnostics:result.diagnostics});
+      return { previewId, revision: record.revision, seed: input.seed ?? doc.seed, hash: result.hash, diagnostics:result.diagnostics,
+        clip: { duration: clip.endFrame / clip.sampleRate, sampleRate: clip.sampleRate, channels:1, hash:createHash('sha256').update(clip.bytes).digest('hex') },
+        media: audioBlock(clip.bytes) };
+    } finally {
+      this.previewWorker = undefined;
+      await worker.terminate();
+      await unlink(path).catch(()=>{});
+    }
+  }
+
+  private async keepPreview(a: Record<string, any>, origin: 'user'|'agent') {
+    const preview = this.previews.get(a.previewId);
+    if (!preview || preview.record.projectId !== a.projectId || preview.record.id !== a.arrangementId)
+      throw new Error('Preview unavailable or expired. Prepare it again.');
+    const {record, input, bytes, hashes, diagnostics} = preview;
+    if (record.revision !== a.expectedRevision || this.get(a.projectId,a.arrangementId).revision !== a.expectedRevision)
+      throw new WorkbenchError('REVISION_CONFLICT', 'The original arrangement changed. Reconcile before keeping.');
+    const doc = record.document, store = this.service.store;
+    const asset = await this.service.media.save(bytes,'wav',{projectId:a.projectId, source:'authored', name:doc.name+' · take',
+      model:ENGINE_VERSION, requestId:a.previewId, prompt:doc.intent, kind:doc.kind, tags:['local','mix'], collections:[doc.name]});
+    try {
+      const next = await this.save(a.projectId,doc,origin,record.id,a.expectedRevision, saved => {
+        asset.arrangementRender = { record:saved, input, sourceHashes:hashes, seed: input.seed ?? doc.seed, diagnostics };
+        store.insertAsset(asset);
+        store.setProjectPlayground(a.projectId,[...(store.playground(a.projectId)[a.projectId] ?? []),asset.id]);
+      });
+      this.previews.delete(a.previewId);
+      return { record:next,assetId:asset.id,hash:asset.hash };
+    } catch(e) {
+      await unlink(this.service.media.path(asset)).catch(()=>{});
+      throw e;
+    }
+  }
+
   private async pump() {
     if (this.pumping || this.stopped) return;
     this.pumping = true;

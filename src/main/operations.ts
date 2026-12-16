@@ -1,3 +1,5 @@
+import { annotate, compare, listen } from './listening';
+import { compareSchema, annotationSchema } from '../shared/listening';
 import { isAbsolute } from 'node:path';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -52,7 +54,12 @@ export const operationDefinitions = {
   inspect_jobs: { schema: obj(session), description: 'Inspect this session’s jobs and resulting asset IDs.' },
   jobs_wait: { schema: obj({ ...session, jobIds: z.array(idSchema).min(1), ...wait }), description: 'Bounded wait for specified jobs; timeout does not cancel generation.' },
   cancel_job: { schema: obj({ ...session, id: idSchema }), description: 'Cancel queued work or stop a running request with uncertain provider outcome.' },
-  search_assets: { schema: obj({ ...project, query: z.string().default('') }), description: 'Search assets, prompts, traits and feedback in a project.' },
+  search_assets: { schema: obj({ ...project, query: z.string().max(1000).default(''), kind: assetKindSchema.optional(),
+    minSeconds:z.number().min(0).optional(), maxSeconds:z.number().min(0).optional(), parentId:idSchema.optional(),
+    role:z.string().max(100).optional(), review:z.enum(['accepted','rejected','unreviewed']).optional(), tags:z.array(z.string()).max(50).optional(),
+    compact:z.boolean().optional(), offset:z.number().int().min(0).optional(), limit:z.number().int().min(1).max(100).optional(),
+    observationsOnly:z.boolean().optional(), origin:z.enum(['agent','user']).optional()
+  }), description: 'Search assets and attributed listening notes. Use compact:true for a page of IDs, names, duration, render family and playable moments. Filter by origin, kind, duration, parent, role (mix, stem ID, track role or tag), review and tags. Full records remain available via inspect_asset.' },
   inspect_asset: { schema: obj({ ...project, id: assetId }), description: 'Read immutable provenance and current asset metadata, plus filePath: the stored original file. Read it, never modify, move or delete it; use export_asset for copies.' },
   update_asset: { schema: obj({ ...session, id: assetId, patch: patchSchema }), description: 'Name, tag, organize, and review an asset, or set its loopPoint (where it repeats when looped, e.g. the in-game loop offset of an imported track), without changing its bytes.' },
   import_audio: { schema: obj({ ...session, paths: z.array(importEntry).min(1).max(128), kind: assetKindSchema.default('effect') }), description: 'Import WAV, MP3, Ogg Vorbis, or MIDI files into this project/session. Each entry is an absolute path, or { path, name, tags, description } to name and tag the asset on import; without a name the file\'s own title tag is used, then the filename. A WAV smpl loop or Ogg LOOPSTART/LOOPLENGTH tags become the asset loopPoint.' },
@@ -61,7 +68,9 @@ export const operationDefinitions = {
   find_loop_points: { schema: obj({ ...project, id: assetId, input: loopSearchSchema.default({}) }), description: 'Rank loop-point candidates for music (whole bars on the beat grid, optional intro) or ambience/texture, refined to exact frames with seam metrics and a recommended crossfade. Heuristic ranking; audition with audio_listen loopSeam, save with trim_asset loop:true.' },
   trim_asset: { schema: obj({ ...session, id: assetId, input: trimSchema }), description: 'Save a trim or loop derivative with exact lineage; original unchanged.' },
   spectrogram_view: { schema: obj({ ...project, id: assetId, input: spectrogramSchema.default({}) }), description: 'Return a PNG spectrogram and exact mapping. Cut points must come from sample measurements.' },
-  audio_listen: { schema: obj({ ...project, id: assetId, input: clipSchema.default({}) }), description: 'Return a bounded WAV clip, or with input.loopSeam the wrap of a loop exactly as a loop render plays it. Hearing requires a capable calling model/harness; playback is not hearing.' },
+  audio_compare: { schema: compareSchema, description: 'Compare two or three regions as one bounded 48 kHz mono WAV. Use mode scene for timed triggers (seconds) over the same optional background. Per-item loopStart/loopEnd in absolute source seconds insert two wraps. Pass items, or replay by comparisonId, or reviewId + cueKey + revision. Blind labels hide order until reveal:true. Save comparisonId on a cue with its question. Set metadataOnly:true to prepare a review without receiving audio. Text-only chat always uses metadata only. No playback.' },
+  review_annotate: { schema: annotationSchema, description: 'Append a note on a saved cue comparison at a preview time or range in seconds. Use observation for your own listening evidence. Returns a new review revision.' },
+  audio_listen: { schema: obj({ ...project, id: assetId, input: clipSchema.default({}) }), description: 'Return a bounded mono WAV. Use input.startSeconds/endSeconds with optional fades, input.reviewId and annotationId for a marked moment, input.loopSeam for a proposed wrap, or input.savedLoop:true for the saved wrap. Optional channel left or right. Hearing requires a capable model and host.' },
   review_list: { schema: obj({ ...project, status: z.enum(['active', 'completed', 'all']).default('active') }), description: 'List review boards. Defaults to active; completed finds archived reviews, all includes both.' },
   review_create: { schema: obj({ ...project, content: boardInputSchema, open: z.boolean().default(true) }), description: 'Create a cue sheet and open it in the UI without autoplay. Use open:false while preparing a draft, then review_open when ready. Returns the saved review plus ui.status (opened, skipped, or failed). If opening fails, retry review_open with the returned ID, never recreate the saved sheet.' },
   review_get: { schema: obj(board), description: 'Read a review revision, selections, rejected cues and notes.' },
@@ -119,6 +128,7 @@ export class Operations {
       if (!matches.length) throw new WorkbenchError('NOT_FOUND', `No asset in this project matches “${text}”. Use a full asset ID, a unique ID prefix of at least 8 characters, or an exact asset name (search_assets lists them).`);
       throw new WorkbenchError('AMBIGUOUS_ASSET', `“${text}” matches ${matches.length} assets; use a full ID: ${matches.slice(0, 6).map(a => `${a.id} (${a.name})`).join(', ')}.`);
     };
+    if (name === 'audio_compare' && Array.isArray(input.items)) return { ...input, ...(input.background && {background:{ ...input.background, assetId:resolve(input.background.assetId) }}), items: input.items.map((i: any) => i && { ...i, assetId: resolve(i.assetId) }) };
     if (ASSET_ID_OPERATIONS.has(name)) return { ...input, id: resolve(input.id) };
     if (name === 'set_playground' && Array.isArray(input.assetIds)) return { ...input, assetIds: input.assetIds.map(resolve) };
     if ((name === 'review_create' || name === 'review_update' || name === 'review_complete') && input.content && typeof input.content === 'object' && Array.isArray(input.content.cues)) {
@@ -184,7 +194,30 @@ export class Operations {
       case 'inspect_jobs': return sessionJobs();
       case 'jobs_wait': { await this.waitUntil(() => getJobs().every((j: { status: string }) => !['queued', 'running'].includes(j.status)), a.timeoutMs); return { jobs: getJobs() }; }
       case 'cancel_job': { if (!sessionJobs().some(j => j.id === a.id)) throw new WorkbenchError('NOT_FOUND', 'Job not found in session.'); s.cancelJob(a.id); return store.job(a.id); }
-      case 'search_assets': return store.search(a.query, a.projectId);
+      case 'search_assets': {
+        const moments = a.query.trim() || a.origin || a.observationsOnly || a.compact || a.limit || a.offset!==undefined
+          ? store.moments(a.query,a.projectId) : undefined;
+        const found = store.search(a.query, a.projectId, moments?.keys() ?? []);
+        const matches = (id: string) => (moments?.get(id) ?? []).filter(n=>(!a.origin || n.origin===a.origin) && (!a.observationsOnly || n.kind==='observation'));
+        const filtered = found.filter(asset=>{
+          const r=asset.arrangementRender, stem=r?.stem;
+          return (!a.kind || a.kind===asset.kind) && (!a.parentId || asset.parentId===a.parentId) &&
+            (a.minSeconds===undefined || (asset.duration!==null && asset.duration>=a.minSeconds)) &&
+            (a.maxSeconds===undefined || (asset.duration!==null && asset.duration<=a.maxSeconds)) &&
+            (!a.role || asset.tags.includes(a.role) || (r && ((stem ?? 'mix')===a.role || r.record.document.tracks.some(t=>t.id===stem && t.role===a.role)))) &&
+            (!a.review || a.review===asset.review) && (!a.tags || a.tags.every((tag:string)=>asset.tags.includes(tag))) &&
+            (!(a.origin || a.observationsOnly) || matches(asset.id).length>0);
+        });
+        if (!a.compact && a.limit===undefined && a.offset===undefined) return filtered;
+        const start=a.offset ?? 0, end=start+(a.limit ?? 24);
+        const items=filtered.slice(start,end).map(asset=>{
+          const {id,name,kind,duration,tags,review,parentId,hash,arrangementRender:r}=asset;
+          const notes=matches(id);
+          return {id,name,kind,duration,tags,review,parentId,hash, ...(r && { arrangementId:r.record.id, revision:r.record.revision,seed:r.seed,role:r.stem ?? 'mix' }),
+            momentCount:notes.length, moments:notes.slice(0,4).map(n=>({...n, sourceStartSeconds:n.sourceFrame/n.sampleRate, sourceEndSeconds:n.sourceEndFrame===undefined?undefined:n.sourceEndFrame/n.sampleRate}))};
+        });
+        return {items,total:filtered.length,nextOffset:end<filtered.length?end:null};
+      }
       case 'inspect_asset': { const asset = store.asset(a.id, a.projectId); return { ...asset, filePath: s.media.path(asset) }; }
       case 'update_asset': s.updateAsset(a.id, a.patch, a.sessionId); return store.asset(a.id, a.projectId);
       case 'import_audio': { if (a.paths.some((entry: string | { path: string }) => !isAbsolute(typeof entry === 'string' ? entry : entry.path))) throw new WorkbenchError('INVALID_PATH', 'Import paths must be absolute.'); return s.importFiles(a.sessionId, a.paths, a.kind); }
@@ -193,16 +226,9 @@ export class Operations {
       case 'find_loop_points': return s.findLoopPoints(a.id, a.input, a.projectId);
       case 'trim_asset': return s.trimAsset(a.sessionId, a.id, a.input);
       case 'spectrogram_view': { const { png, mapping } = await s.media.spectrogram(store.asset(a.id, a.projectId), a.input); return { mapping, media: { type: 'image', mimeType: 'image/png', data: png.toString('base64') } }; }
-      case 'audio_listen': {
-        const asset = store.asset(a.id, a.projectId);
-        if (a.input.loopSeam) {
-          if (a.input.startSeconds !== undefined || a.input.endSeconds !== undefined) throw new WorkbenchError('INVALID_ARGUMENTS', 'Pass either loopSeam or startSeconds/endSeconds, not both.');
-          const { bytes, sampleRate, seam } = await s.seamClip(asset, a.input.loopSeam);
-          return { clip: { duration: seam.duration, seamAtSeconds: seam.seamAtSeconds, crossfadeStartSeconds: seam.crossfadeStartSeconds, sampleRate, channels: 1 }, loop: { startFrame: seam.startFrame, endFrame: seam.endFrame, crossfadeFrames: seam.crossfadeFrames, crossfadeSource: seam.crossfadeSource }, media: { type: 'audio', mimeType: 'audio/wav', data: bytes.toString('base64') } };
-        }
-        const { bytes, ...clip } = asset.format === 'mid' ? await s.midiClip(a.id, a.input, a.projectId) : await s.media.clip(asset, a.input);
-        return { clip, media: { type: 'audio', mimeType: 'audio/wav', data: bytes.toString('base64') } };
-      }
+      case 'audio_listen': return listen(s, a.projectId, a.id, a.input);
+      case 'audio_compare': return compare(s, parsed.data as z.infer<typeof compareSchema>);
+      case 'review_annotate': return annotate(s, parsed.data as z.infer<typeof annotationSchema>, origin);
       case 'review_list': return store.reviews(a.projectId, a.status);
       case 'review_get': return review();
       case 'review_history': review(); return store.reviewHistory(a.reviewId, a.projectId);
@@ -247,8 +273,15 @@ function reviewEvents(history: ReviewBoard[], after: number, from: 'user' | 'any
     if (board.revision <= after || (from === 'user' && board.origin !== 'user')) return [];
     const previous = history[i - 1];
     const kind = !previous ? board.revision === 1 ? 'created' : 'saved' : previous.status === board.status ? 'saved' : board.status === 'completed' ? 'completed' : 'reopened';
-    const changed = (audit: ReviewBoard['cueAudit'][string]) => [audit.decision, audit.notes, ...Object.values(audit.candidates)].some(stamp => stamp.revision === board.revision);
-    return [{ revision: board.revision, origin: board.origin, at: board.updatedAt, kind, status: board.status, cues: Object.entries(board.cueAudit ?? {}).filter(([, audit]) => changed(audit)).map(([key]) => key) }];
+    const prior = new Map(previous?.cues.map(cue => [cue.key, cue]));
+    const changes = new Set<string>();
+    for (const cue of board.cues) {
+      if (JSON.stringify(cue) !== JSON.stringify(prior.get(cue.key))) changes.add(cue.key);
+      prior.delete(cue.key);
+    }
+    for (const key of prior.keys()) changes.add(key);
+    for (const note of board.annotations ?? []) if (note.revision === board.revision) changes.add(note.cueKey);
+    return [{ revision: board.revision, origin: board.origin, at: board.updatedAt, kind, status: board.status, cues: [...changes] }];
   });
 }
 function canonical(value: unknown): string {

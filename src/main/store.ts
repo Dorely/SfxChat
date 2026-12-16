@@ -1,3 +1,4 @@
+import type { SavedComparison, Annotation } from '../shared/listening';
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import { WorkbenchError, type ReviewBoard, type ReviewContent } from '../shared/workbench';
@@ -94,6 +95,7 @@ export class Store {
         CREATE TABLE arrangement_jobs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), request_id TEXT NOT NULL UNIQUE, json TEXT NOT NULL);
         PRAGMA user_version = 6;`);
     })();
+    this.db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS listening_search USING fts5(project UNINDEXED, review UNINDEXED, asset UNINDEXED, note UNINDEXED, text, tokenize='unicode61')");
   }
   notify() { this.changed(); }
   reviews(projectId: string, status: 'active' | 'completed' | 'all' = 'all'): ReviewBoard[] {
@@ -104,7 +106,12 @@ export class Store {
     if (!row) throw new WorkbenchError('NOT_FOUND', 'Review not found.');
     return readReview(row);
   }
-  saveReview(projectId: string, content: ReviewContent | undefined, origin: 'user' | 'agent', id?: string, expectedRevision?: number, transition?: 'completed' | 'active'): ReviewBoard {
+  comparison(projectId: string, id: string): SavedComparison {
+    const value = this.setting(`comparison/${projectId}/${id}`, '');
+    if (!value) throw new WorkbenchError('NOT_FOUND', 'Comparison not found in this project.');
+    return JSON.parse(value);
+  }
+  saveReview(projectId: string, content: ReviewContent | undefined, origin: 'user' | 'agent', id?: string, expectedRevision?: number, transition?: 'completed' | 'active', annotation?: Annotation): ReviewBoard {
     this.project(projectId);
     const result = this.db.transaction(() => {
       const old = id ? this.review(id, projectId) : undefined;
@@ -116,6 +123,11 @@ export class Store {
       for (const cue of finalContent.cues) {
         for (const candidate of cue.candidates) this.asset(candidate.assetId, projectId);
         if (cue.referenceId) this.asset(cue.referenceId, projectId);
+        if (cue.comparisonId) {
+          const takes = this.comparison(projectId, cue.comparisonId).timeline;
+          if (takes.some(t => t.assetId !== cue.referenceId && !cue.candidates.some(c => t.assetId === c.assetId)))
+            throw new Error('Include each compared sound as a candidate or reference, or detach the comparison.');
+        }
       }
       const stamp = { origin, at: now(), revision: (old?.revision ?? 0) + 1 };
       const cueAudit = Object.fromEntries(finalContent.cues.map(cue => {
@@ -127,8 +139,10 @@ export class Store {
           candidates: Object.fromEntries(cue.candidates.map(c => [c.assetId, previous?.candidates.find(p => p.assetId === c.assetId)?.notes === c.notes ? audit?.candidates[c.assetId] ?? fallback : stamp]))
         }];
       }));
-      const board: ReviewBoard = { title: finalContent.title, cues: finalContent.cues, status: transition ?? 'active', completedAt: transition === 'completed' ? stamp.at : null, completedBy: transition === 'completed' ? origin : null, cueAudit, id: old?.id ?? randomUUID(), projectId, revision: stamp.revision, createdAt: old?.createdAt ?? stamp.at, updatedAt: stamp.at, origin };
+      const board: ReviewBoard = { annotations: [...(old?.annotations ?? []), ...(annotation ? [annotation] : [])], title: finalContent.title, cues: finalContent.cues, status: transition ?? 'active', completedAt: transition === 'completed' ? stamp.at : null, completedBy: transition === 'completed' ? origin : null, cueAudit, id: old?.id ?? randomUUID(), projectId, revision: stamp.revision, createdAt: old?.createdAt ?? stamp.at, updatedAt: stamp.at, origin };
       this.db.prepare('INSERT INTO reviews VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,json=excluded.json').run(board.id, projectId, board.revision, JSON.stringify(board));
+      if (annotation) this.db.prepare('INSERT INTO listening_search(project,review,asset,note,text) VALUES(?,?,?,?,?)')
+        .run(projectId, board.id, annotation.assetId, JSON.stringify(annotation), [annotation.text, annotation.proposedChange, annotation.uncertainty].filter(Boolean).join(' '));
       this.db.prepare('INSERT INTO review_history VALUES (?,?,?)').run(board.id, board.revision, JSON.stringify(board));
       return board;
     })();
@@ -276,11 +290,27 @@ export class Store {
     })();
     this.changed(); return asset;
   }
-  search(query: string, projectId: string): Asset[] {
+  moments(query: string, projectId: string) {
+    const words = query.trim().split(/\s+/).filter(Boolean);
+    const match = words.map(w => '"' + w.replaceAll('"','""') + '"*').join(' AND ');
+    const rows = match
+      ? this.db.prepare('SELECT asset, review, note FROM listening_search WHERE listening_search MATCH ? AND project=? ORDER BY rank').all(match, projectId)
+      : this.db.prepare('SELECT asset, review, note FROM listening_search WHERE project=? ORDER BY rowid DESC').all(projectId);
+    const grouped = new Map<string,(Annotation & {reviewId: string})[]>();
+    for (const {asset,review,note} of rows as {asset:string;review:string;note:string}[]) {
+      if (!grouped.has(asset)) grouped.set(asset,[]);
+      grouped.get(asset)!.push({...JSON.parse(note),reviewId:review});
+    }
+    return grouped;
+  }
+  search(query: string, projectId: string, noteMatches: Iterable<string>): Asset[] {
     const words = query.trim().split(/\s+/).filter(Boolean);
     if (!words.length) return this.assets(projectId);
     const match = words.map(w => `"${w.replaceAll('"', '""')}"*`).join(' AND ');
-    return this.db.prepare('SELECT a.json, a.project_id FROM asset_search s JOIN assets a ON a.id=s.id WHERE asset_search MATCH ? AND a.project_id=? ORDER BY rank').all(match, projectId).map(decodeAsset);
+    const found = this.db.prepare('SELECT a.json, a.project_id FROM asset_search s JOIN assets a ON a.id=s.id WHERE asset_search MATCH ? AND a.project_id=? ORDER BY rank').all(match, projectId).map(decodeAsset);
+    const seen = new Set(found.map(a=>a.id));
+    for (const id of noteMatches) if (!seen.has(id)) found.push(this.asset(id,projectId));
+    return found;
   }
   playground(projectId?: string): Record<string, string[]> {
     const rows = (projectId ? this.db.prepare('SELECT * FROM project_playground WHERE project_id=?').all(projectId)
@@ -303,7 +333,7 @@ export class Store {
     this.db.transaction(() => {
       for (const table of ['messages', 'tool_calls', 'turns', 'jobs']) this.db.prepare(`DELETE FROM ${table} WHERE conversation_id=?`).run(id);
       this.db.prepare('DELETE FROM external_requests WHERE session_id=?').run(id);
-      this.db.prepare('DELETE FROM settings WHERE key=?').run(`history/${id}`);
+      this.db.prepare('DELETE FROM settings WHERE key IN (?,?)').run(`history/${id}`,`audio-target/${id}`);
       this.db.prepare('DELETE FROM conversations WHERE id=?').run(id);
     })();
     this.changed();
@@ -320,6 +350,8 @@ export class Store {
       this.db.prepare('DELETE FROM asset_search WHERE id IN (SELECT id FROM assets WHERE project_id=?)').run(id);
       this.db.prepare('DELETE FROM assets WHERE project_id=?').run(id);
       this.db.prepare('DELETE FROM project_playground WHERE project_id=?').run(id);
+      this.db.prepare('DELETE FROM listening_search WHERE project=?').run(id);
+      this.db.prepare('DELETE FROM settings WHERE key GLOB ?').run(`comparison/${id}/*`);
       this.db.prepare('DELETE FROM projects WHERE id=?').run(id);
       this.activeProjectId();
     })();

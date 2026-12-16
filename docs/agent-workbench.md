@@ -199,6 +199,68 @@ and meaningful only for a calling model that receives audio. Revising means send
 composition with `parentId`; existing clips are never modified. Finish by arranging the comparison
 board with `set_playground` like any other sound.
 
+## Listening and revisions
+
+These local operations share the editor, library and review data. Specify
+`projectId` on each call. For an external host the audio is an MCP audio block
+or base64 WAV in the CLI result's `media`. Check that the host actually passes
+it to the model. A successful operation alone is no listening evidence.
+
+- `search_assets` with `compact:true` returns `items`, `total`, `nextOffset`
+  and up to four matching moments per asset. Use `offset`, `limit` (1–100),
+  `query`, `kind`, `minSeconds`, `maxSeconds`, `parentId`, `role`, `review`,
+  `tags`, `origin` or `observationsOnly`. Unpaged external calls without
+  compact mode retain the full-record array. Use `inspect_asset` for provenance.
+- `audio_listen` takes `id` and `input`. Choose a window with
+  `startSeconds`, `endSeconds` and optional `fadeInMs`/`fadeOutMs`, a saved
+  note with `reviewId` and `annotationId`, a `loopSeam` or `savedLoop:true`.
+  Select `channel` mono, left or right. Check the actual frames, sample rate
+  and hashes. A point includes up to a second of context on each side.
+- `audio_compare` takes two or three regions in `items`. Here is a complete
+  recipe after substituting your project and asset IDs.
+
+```json
+{
+  "projectId": "<project>",
+  "items": [
+    {"assetId": "<first>", "startSeconds": 1, "endSeconds": 4.5},
+    {"assetId": "<second>", "startSeconds": 1, "endSeconds": 4.5}
+  ],
+  "gapMs": 400,
+  "levels": "match-window-rms",
+  "aligned": true
+}
+```
+
+The result includes a 7.4 s mono WAV and timeline. `labels:"blind"` shuffles
+once. Replay with just projectId and comparisonId, adding `reveal:true` to
+retrieve the mapping or `originalLevels:true` to remove matching and item
+gains. Use `metadataOnly:true` for a human-only review. A scene adds
+`mode:"scene"`, up to 32 trigger times in `triggers` and an optional
+`background` with assetId, startSeconds and gainDb. Per-item loopStart and
+loopEnd in source seconds insert two wraps before release. Each source is
+bounded by 30 seconds and about 3 MiB PCM. The full comparison including gaps
+and repeats is at most 30 seconds at 48 kHz. Split long pieces by passage.
+
+Put the returned `comparisonId` on the cue with its `question` and optional
+`recommendation`. Include the assets as candidates or a reference. Two
+regions of one asset use one candidate. Use `review_annotate` with projectId,
+reviewId, expectedRevision, cueKey, text and atSeconds on the combined timeline.
+Optionally add endSeconds, kind (comment, observation, change, tie or resolve),
+replyTo, model, transport, uncertainty and proposedChange. At 4.60 s in the
+example the note maps to 1.70 s in B. For overlapping triggers specify
+`layer` as a zero-based trigger index or `"mix"`. Replay a mix note with
+`audio_compare`. Saved cue replay uses projectId, reviewId, cueKey and
+revision. Annotation saves advance the board revision and appear in review_wait.
+
+For an editable revision use `arrangement_preview` with projectId,
+arrangementId, expectedRevision, optional edits, solo or mute arrays of track
+IDs and input (one mix, optional seed, section or beat range, at most 30 s
+including tail). `arrangement_keep_preview` takes the same scope and revision
+plus previewId. It commits that document and the exact stereo bytes, including
+any diagnostic switches. Only six previews are cached in memory. Recheck the
+intended switches and render region before keeping.
+
 ## Audition and export
 
 `review_create` stores `{title,cues}` for a project and opens the new sheet in the
@@ -209,7 +271,7 @@ includes `ui.status`: `opened`, `skipped`, or `failed`. A failed open also inclu
 with its returned ID instead of creating another sheet. Updates do not navigate.
 Each ordered cue has a stable
 filename-safe key, label, brief, candidates, optional current reference, notes,
-preview gains. A decision
+preview gains and optional comparison fields. A decision
 is `unreviewed`, `selected` with a candidate ID, or `rejected` with no selected ID.
 These are separate from an asset's general library review. Each saved revision is
 retained; current decision and notes attribution survives unrelated board edits.

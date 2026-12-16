@@ -1,7 +1,16 @@
 # Designing SfxChat for an agent that can listen
 
-Design proposal, 2026-12-16. The [roadmap](roadmap.md) records accepted plans.
-The [agent guide](agent-workbench.md) describes the current interface.
+Design record, 2026-12-16. SfxChat 0.3 implements shared comparisons,
+temporary Studio revisions, scenes and searchable listening notes.
+The [agent guide](agent-workbench.md#listening-and-revisions) describes the
+shipping interface. See [verification](verification.md) for exercised paths.
+
+The examples below explain the original decisions. In the shipped editor,
+**Ask about selection** prepares a chat draft. The model requests the named
+region if available. Notes attach to saved comparisons. Existing cues retain
+their history, and an agent creates a fresh round when needed. Passage planning,
+diagnosis and deciding when to stop are agent guidance. Automatic similarity
+indexing is deferred.
 
 **Give the agent the first listen. Give the user the creative decision.** If I
 ask for a heavy stone door, I want the agent to notice that it sounds like a
@@ -46,7 +55,7 @@ does not guarantee equal perceived loudness. The Mozart clips arrived as
 external agent for these calls only. No paid generation or desktop playback
 was used. The original trials and their historical evidence stay unchanged.
 
-## What I would do with the current app
+## Starting workflow before 0.3
 
 Given an authorized batch, I can already do a first pass today.
 
@@ -172,7 +181,7 @@ without the script first, then compare uncertain words with the exact script.
    A user can hand the agent a sound or range without knowing an ID. An
    authorized local file goes through `import_audio`. Pin its project and
    asset ID before listening. Never infer scope from the visible tab.
-   Search currently [returns full records](../src/main/store.ts), which
+   Legacy [search](../src/main/store.ts) returns full records, which
    can include entire arrangement recipes. Return a short list of IDs, names,
    durations, matching moments and related takes first. Use `inspect_asset`
    for the full recipe only after choosing a candidate.
@@ -248,13 +257,13 @@ provider switch, keep prior media out of the outgoing history until the user
 chooses to share it there. A human-only review should work even when the
 agent can receive only text.
 
-Three issues are worth fixing in this slice.
+The first implementation also addressed these three issues in the original workflow.
 
-* The [WAV reader path](../src/main/media.ts) advertises 60 seconds before
+* The [WAV reader path](../src/main/media.ts) advertised 60 seconds before
   the renderer enforces 30 seconds and a roughly 3 MiB PCM limit. Return one
   effective limit. Chat keeps only three audio items in model history, so four
   individual calls can evict the first before the next model response.
-* [Codex dispatch](../src/main/index.ts) assumes audio support. The [generic
+* [Codex dispatch](../src/main/index.ts) assumed audio support. The [generic
   filter](../src/main/providers/generic/capabilities.ts) permits unknown
   capability. Distinguish unavailable, unverified, delivered and actually
   assessed. If media fails, keep the jobs and board usable and omit failed
@@ -262,7 +271,7 @@ Three issues are worth fixing in this slice.
 * Update [assistant instructions](../src/main/assistant.ts) and the [shared
   skill](../resources/skill/SKILL.md) to request a listening pass where
   supported. The [editing guide](../resources/skill/references/editing.md)
-  still rules out mixing despite the local arrangement engine. Teach the
+  previously ruled out mixing despite the local arrangement engine. Teach the
   agent to use that engine for controlled revisions.
 
 **Next** add selection handoff, compact search, saved observations and

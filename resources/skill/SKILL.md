@@ -45,13 +45,21 @@ editable local synthesis needs no provider, API key, or paid generation.
    defects are not taste questions. Legacy [MIDI workflow](references/midi-workflow.md)
    and [GM mapping](references/midi-instruments.md) remain available; deriving an
    arrangement leaves the original MIDI unchanged.
-6. Group initial and revised candidates with `review_create`/`review_update`.
+6. Take the first listen when audio reaches you. Find references and observations
+   with `search_assets` and `compact:true`. Hear a specific window with `audio_listen`
+   or two or three options in one `audio_compare`. Try one targeted change with
+   `arrangement_preview` and listen again. Use `arrangement_keep_preview` for
+   a take worth keeping. Check repeated sounds in context with scene mode.
+7. Group initial and revised candidates with `review_create`/`review_update`.
+   Save the comparisonId and a question on the cue. Add an attributed
+   `review_annotate` observation only for a passage you actually assessed.
+   Prepare with open:false while assembling the shortlist.
    `review_open` opens the existing UI without autoplay. Agents cannot start audio.
    Reconcile review revision conflicts; preserve rejection and uncertainty. Read
    user decisions through `review_get`; to respond as the user works or wait for Done,
    loop on `review_wait` (or run `sfxchat watch-review`). Completed boards are locked;
    never reopen merely to bypass that lock. Agent completion is not human acceptance.
-7. Export original assets, aligned stems/components, or portable arrangement
+8. Export original assets, aligned stems/components, or portable arrangement
    packages to an absolute destination. Preserve source/license provenance, engine
    version, seeds, exact revision, and edit lineage. Preview gain does not alter
    originals. Inspect export manifests and reopen packages where required.

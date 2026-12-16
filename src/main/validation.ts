@@ -67,6 +67,9 @@ export const spectrogramSchema = z.object({
   freqScale: z.enum(['log', 'linear']).optional().describe('Frequency axis: "log" (default) suits music and low-frequency detail; "linear" shows the full spectrum evenly for harmonic/tonal inspection.')
 }).strict();
 export const clipSchema = z.object({
+  channel: z.enum(['mono','left','right']).optional(), savedLoop: z.boolean().optional(),
+  fadeInMs: z.number().min(0).max(10000).optional(), fadeOutMs: z.number().min(0).max(10000).optional(),
+  annotationId: idSchema.optional(), reviewId: idSchema.optional(),
   startSeconds: z.number().finite().min(0).optional(),
   endSeconds: z.number().finite().positive().optional(),
   loopSeam: loopSeamSchema.optional().describe('Instead of a plain window, hear a loop wrap exactly as trim_asset loop:true would play it: the end of the loop, the crossfaded seam, then its opening. Do not combine with startSeconds/endSeconds.')

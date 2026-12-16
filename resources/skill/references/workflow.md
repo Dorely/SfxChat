@@ -28,6 +28,36 @@ current work, leave it alone. A title set by the user is theirs: keep it unless 
 clearly moved on, and use their exact wording when they ask for a name. Announce a rename
 in a few words at most; it is a label, not a deliverable.
 
+## First listen and handoff
+
+Use search_assets with compact:true, limit and offset to find related takes.
+Filter on kind, minSeconds/maxSeconds, tags, role, parentId, review, origin or
+observationsOnly. Follow nextOffset. Inspect the full record only as needed.
+Record action, context, what stays fixed, and the question each alternative
+answers. Use separate prompts and request IDs for distinct directions within
+the authorized count. Keep the misses with reasons. Check source hashes for
+duplicates and audition the reference alongside completed takes.
+
+Use audio_compare for a short pass (see editing). Blind labels shuffle once.
+Form an impression before calling again with comparisonId and reveal:true.
+A text-only host can use metadataOnly:true and hand off without making any
+listening claim. Put comparisonId, question and an optional one-sentence
+recommendation on the cue. Include every item as a candidate or reference.
+Save with open:false and append review_annotate with projectId, reviewId,
+cueKey, expectedRevision, kind "observation", text and atSeconds on the
+comparison timeline. Supply endSeconds for a range within the same take,
+layer "mix" or a zero-based trigger for scenes, and model, transport,
+uncertainty and proposedChange when known. Never invent hearing or approval.
+Read the new revision after each write. Revisit via audio_compare with
+reviewId, cueKey and revision. Use review_open once when ready. Tool audio may
+be visible only to the agent.
+
+Stop when the brief is met, the remaining decision is taste, authorization is
+exhausted or a job is uncertain. A tie or request for change is feedback.
+Preserve the previous favorite as a reference and evaluate new renders afresh.
+Save each actual cut as a derivative before offering it for export. Keep
+selects a source asset, even when a comparison plays only a region.
+
 Use SfxChat's cue reviews for audition and handoff. Prepare an ordered board with
 briefs, candidates, optional current references, and saved preview gains. Opening a
 review does not start audio. Playback requires a user click; agents cannot start or
@@ -68,7 +98,7 @@ status: completed or all to find archived reviews. Archived boards remain readab
 auditionable by the user, and exportable.
 
 To respond while the user reviews, loop on `review_wait { projectId, reviewId }`. It
-blocks until the user saves the review (a cue decision, notes, Done, or reopening) and
+blocks until the user saves the review (a cue decision, notes, timed annotations, Done, or reopening) and
 returns those `events` (revision, kind, changed cue keys), the current `review`, and a
 `cursor`. Pass the cursor as `afterRevision` next time so nothing is missed, act on the
 events (read details with `review_get`), and wait again. `until: "completed"` waits for

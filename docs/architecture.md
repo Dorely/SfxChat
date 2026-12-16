@@ -323,12 +323,16 @@ Krumhansl & Kessler (1982) key profiles; R. Bristow-Johnson, Audio EQ Cookbook.
 
 ## Multimodal assistant context
 
-Two capability-gated tools let the model use sight and sound on library assets when
-the active chat model supports them. `spectrogram_view` renders a spectrogram PNG
-and attaches it; `audio_listen` attaches a bounded audio clip. `TOOL_CAPABILITIES`
-maps them to `vision` and `audio`, `toolsForModel` withholds them when the saved
-flag is `false`, and `capabilityNote` amends the instructions, so degradation is
-mechanical as well as epistemic.
+The model tool filter gates spectrogram_view on vision and audio_listen and
+arrangement_preview on audio. Unknown audio support, including Codex, is
+explicitly unverified. A known text-only target may use audio_compare for a
+human review. The service forces metadata-only results for that target and
+blocks audio attachments. The recipient fingerprint covers selection, provider,
+endpoint, transport, model slug and audio capability. Dispatch checks it again
+each round. Changing the target strips previous audio from model history.
+A failed or cancelled turn also withholds audio on subsequent requests. Local
+cards survive this removal. Tool messages distinguish preparation, eviction,
+a successful request and uncertain delivery. None establishes perception.
 
 Images are rendered in the main process by self-authored code with no new
 dependencies: `png.ts` is a minimal 8-bit RGB encoder over Node's zlib, and
@@ -343,7 +347,7 @@ regenerated per request on the serialized decode queue, never written to disk,
 and shared by the tool and the renderer's trim-editor spectrogram panel (the
 fixed `spectrogram` IPC operation returns the same bytes the model sees).
 
-Clips are mono-downmixed 16-bit PCM WAV at the source sample rate, at most 30
+Single-source clips are mono fold-downs or a selected channel in 16-bit PCM WAV at the source sample rate, at most 30
 seconds and about 3 MiB; `renderClip` fails with a suggested shorter window
 rather than exceeding the bound.
 
@@ -360,8 +364,7 @@ clips; older parts become a marker text telling the model to re-attach, bounding
 both the settings table and per-turn resend cost. The runtime instructions frame
 the three evidence channels: measurements are exact but non-semantic, the image
 is a secondary view whose pixels never set cut points, and attached audio is
-listening at the provider model's fidelity — observations, with the user's
-audition remaining the authority.
+potential evidence only when actually assessed. Human decisions remain separate.
 
 Capability probes now test what they claim: the responses-kind audio probe sends
 a real `input_audio` part (it previously sent text only and could report false
@@ -458,7 +461,7 @@ previews, exports — comes from this one render path.
 
 Symbolic clips stay off the audio path: `MediaLibrary.withAudio` rejects `mid` assets, so analysis,
 trimming, and clip rendering refuse them with a clear message instead of decoding garbage, and the
-trim editor steps aside for MIDI in the inspector. `audio_listen` is the exception and renders the
+trim editor steps aside for MIDI in the inspector. `audio_listen` and `audio_compare` render the
 clip for a model with audio intake. Composing knowledge ships as the MIDI instruction block plus
 three skill references (`music-craft.md`, `midi-instruments.md`, `midi-workflow.md`);
 [research/music-composition.md](research/music-composition.md) records sources and limits, and
@@ -697,6 +700,34 @@ every saved revision has origin/time, with per-cue decision and notes stamps ret
 across unrelated edits. Candidate-note stamps and `review_history` preserve feedback
 attribution independently of general asset reviews. UI drafts survive stale-save errors.
 
+### Listening comparisons
+
+The main-process listening module shares bounded source reads with audio_listen.
+It resamples the selected PCM16 channel or fold-down by linear interpolation to
+48 kHz for comparison, then constructs one mono WAV up to 30 seconds. Window RMS
+matching attenuates to the quietest reliable excerpt before explicit gains.
+If necessary the combined sequence receives a common peak reduction. Original
+levels removes matching and item gain, retaining the scene and peak protection.
+A scene repeats each excerpt at the supplied offsets, optionally inserting two
+loop wraps per trigger. Each take starts at the same point in the background.
+
+Immutable project-scoped settings entries hold recipes, shuffled order, hashes,
+source frame clocks and trigger spans. No comparison PCM is stored there.
+Replay regenerates the WAV and checks it against the saved identity, including
+MIDI banks. Blind responses omit the item mapping until reveal. The trusted
+review UI uses it to select the correct asset without displaying source cards.
+This is a presentation feature, not access control. The review revision pins
+the comparison ID. Old boards may omit all new fields.
+
+Annotations append under the board revision and archive lock. The store supplies
+origin, stamp and source mapping and adds an FTS5 row in the same transaction.
+The optional listening_search index is created on open alongside schema v6.
+Sequenced labels use half-open time spans and exclude gaps. A layer mark maps
+through one trigger span to source frames. A mix mark uses the local scene clock
+and is auditioned from the comparison. A cue edit cannot replace the annotation
+log. Asset search merges metadata hits with indexed notes and offers compact
+pages. Deleting a project removes its recipes and note index.
+
 ReviewPanel occupies the existing Playground results slot. AudioCardFrame supplies
 the same title, waveform (or MIDI note roll), format, duration and tags as library/inspector
 cards; review cards attach a loop switch, preview gain, cue selection and candidate notes
@@ -791,6 +822,14 @@ revision history and recoverable render jobs. `shared/arrangement.ts` validates
 stable IDs, bounds, references and acyclic sidechains. `arrangement-operations`
 owns the catalog, edit and render schemas and bounded transformations. The existing
 operation registry dispatches UI, assistant, CLI and MCP to `main/arrangements.ts`.
+Temporary arrangement previews are serialized in the arrangement owner. They
+apply the regular edits to an in-memory revision, then use the render worker
+with pre-roll, sample and bank dependencies. The worker output is verified and
+its scratch file removed. The six latest stereo WAVs and recipes stay in memory
+until displaced, kept or closed. Keep checks the revision and registers both a
+new editable revision and those exact bytes in the library and Playground.
+The delivered mono WAV and kept stereo WAV have separate hashes.
+
 Writes compare expected revisions inside the transaction. Track/section reads avoid
 returning the whole score. Render jobs snapshot the exact recipe/revision and seed.
 Settings edits remove creation defaults before making fields optional: omitted

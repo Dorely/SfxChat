@@ -133,6 +133,7 @@ export function SeekSurface({ name, position, duration, active, loopStart, onSee
   </div>;
 }
 
+import { CardActions } from './ListeningActions';
 /** Shared visual card used by library, Playground, inspector, and cue audition. */
 export function AudioCardFrame({ asset, selected = false, isPlaying, paused = false, onToggle, onStop, onSeek, onSelect, compact = false, title, review = asset.review, disabled = false, loading = false, position = 0, duration = asset.duration ?? 0, loopStart, children }: {
   asset: Asset; selected?: boolean; isPlaying: boolean; paused?: boolean; onToggle(): void; onStop(): void; onSeek?(position: number): void; onSelect?(): void;
@@ -151,6 +152,7 @@ export function AudioCardFrame({ asset, selected = false, isPlaying, paused = fa
     </SeekSurface>
     <div className="card-transport"><span className="card-playback-time">{playbackTime(position)} / {playbackTime(duration)}</span>{paused && <span className="card-paused">Paused</span>}</div>
     <div className="asset-card-bottom"><span className={`kind-chip kind-${asset.kind ?? 'effect'}`}>{asset.kind === 'midi' ? 'MIDI' : asset.kind === 'voice' ? 'VOICE' : asset.kind === 'music' ? 'MUSIC' : 'SFX'}</span><div className="asset-tags">{asset.tags.slice(0, 3).map(tag => <span key={tag}>{tag}</span>)}</div><span className="asset-date">{shortDate(asset.createdAt)}</span></div>
+    <CardActions asset={asset} showNotes={!compact}/>
     {children}
   </article>;
 }

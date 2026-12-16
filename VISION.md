@@ -61,6 +61,12 @@ to the agent without conflating playback with listening evidence. Reviews use th
 Playground results themselves: familiar sound cards grouped by cue, with additional
 controls and notes underneath or alongside them.
 
+Give an audio-capable agent the first listen. Let it diagnose one layer, try
+an inexpensive local revision, hear it in context and offer a small, purposeful
+choice. Agent and listener should be able to revisit the same passage. Preserve
+uncertainty, model observations and human decisions separately. A text-only
+agent can still prepare the same review. See the [listening workflow](docs/listening-workflow.md).
+
 Installable skills support project and harness-wide scopes and contain the complete
 sound-design guidance used by the app assistant. One maintained source covers design,
 provider prompting, revisions, analysis, trimming, loops and evidence limits. Agents

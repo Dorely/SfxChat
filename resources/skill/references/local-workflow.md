@@ -12,6 +12,18 @@ before changing only one occurrence; shared-pattern edits affect all references.
 Restore creates new history rather than erasing old revisions. Resolve conflicts
 by reading and reconciling, never overwriting a concurrent edit.
 
+Try a change with `arrangement_preview`. Supply projectId, arrangementId,
+expectedRevision, optional arrangement_edit edits, and input with a fixed seed
+and startBeat/endBeat or sectionId. Include the tail in the 30 second budget.
+An explicit solo or mute array replaces that set of track IDs. Use separate
+passes to hear a layer by itself and to hear the full mix without it. Assess
+the intended mix again with diagnostic solo/mute removed before keeping.
+`arrangement_keep_preview` takes the previewId and the same scope and revision.
+It saves the actual edit, including track switches, and the exact stereo render
+of that region. The agent hears a mono copy. The six newest experiments remain
+in memory until kept, displaced or closed. Render the entire work separately
+when a complete deliverable is needed.
+
 Keep request IDs for render recovery. Poll `arrangement_job`; inspect outputs and
 errors before resubmitting. Local failure does not authorize paid fallback. Save
 initial and revised assets in a compact review explaining what changed and why.

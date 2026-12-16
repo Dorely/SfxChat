@@ -6,7 +6,7 @@ import { RendererPort } from './ui-port';
 import { installIntegration } from '../shared/install';
 import { helperName, runtimeName, windows } from '../shared/platform';
 import { WorkbenchError } from '../shared/workbench';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { app, BrowserWindow, dialog, ipcMain, protocol, safeStorage, shell } from 'electron';
 import { join } from 'node:path';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -26,7 +26,7 @@ import { ElevenLabsModels, isModelAccessRejection } from './providers/elevenlabs
 import { LATEST_MODEL } from '../shared/elevenlabs-models';
 import { ElevenLabsMusicClient } from './providers/elevenlabs-music';
 import { GeminiMusicClient } from './providers/gemini-music';
-import { ChatRegistry } from './chat-registry';
+import { ChatRegistry, type ResolvedChatTarget } from './chat-registry';
 import { MusicRegistry } from './music-registry';
 import { ProviderKeys } from './provider-keys';
 import { VoiceRegistry } from './voice-registry';
@@ -138,7 +138,13 @@ void acquireInstanceLock().then(acquired => {
       }
     };
     const model = () => resolveChatModel(store.setting('chat-model', DEFAULT_MODEL));
+    const listeningTarget = (target: ResolvedChatTarget) => {
+      const audio = target.kind === 'anthropic' ? false : target.record?.audio ?? 'unknown';
+      const identity = [target.selectionId, target.kind, target.provider?.id, target.provider?.baseUrl, target.slug, audio];
+      return { key: createHash('sha256').update(JSON.stringify(identity)).digest('hex'), label: target.modelLabel, audio };
+    };
     const livePorts: ServicePorts = {
+      listeningTarget: async () => listeningTarget(await registry.resolveActive()),
       settings: async () => {
         let keys: import('../shared/types').ProviderKeyStatus[] = [];
         try { keys = await providerKeys.status(); } catch (error) { credentialError = safeError(error); }
@@ -149,15 +155,17 @@ void acquireInstanceLock().then(acquired => {
       },
       chat: async options => {
         const target = await registry.resolveActive();
+        if (listeningTarget(target).key !== options.target) throw new Error('Chat selection changed or is unavailable. Select the intended model again.');
         const timeout = AbortSignal.timeout(180_000);
         const signal = AbortSignal.any([options.signal, timeout]);
         if (target.kind === 'codex') {
-          const filtered = toolsForModel({ vision: true, audio: true }, tools) as unknown[];
-          return codex.streamChat({ model: target.slug, input: options.input, instructions: options.instructions, tools: filtered, effort: target.effort, token: await auth!.getAccessToken(), signal, onText: options.onText });
+          const filtered = toolsForModel({ vision: true, audio: 'unknown' }, tools) as unknown[];
+          return codex.streamChat({ model: target.slug, input: options.input, instructions: options.instructions + '\nAudio input is unverified. Only report observations if you receive an audible attachment.', tools: filtered, effort: target.effort, token: await auth!.getAccessToken(), signal, onText: options.onText });
         }
         const key = target.provider ? await registry.providerKey(target.provider.id) : null;
-        const filtered = toolsForModel(target.record ?? { vision: true, audio: true }, tools) as unknown[];
-        const note = target.record ? capabilityNote(target.record) : '';
+        const capabilities = { vision: target.record?.vision ?? 'unknown', audio: listeningTarget(target).audio };
+        const filtered = toolsForModel(capabilities, tools);
+        const note = capabilityNote(capabilities);
         const instructions = note ? `${options.instructions}\n${note}` : options.instructions;
         if (target.kind === 'anthropic') {
           const maxTokens = target.record?.maxTokens ?? 8192;
@@ -219,8 +227,10 @@ void acquireInstanceLock().then(acquired => {
       renderMidi: async (asset, input) => {
         const seconds = asset.midi?.durationSeconds ?? (asset.request?.kind === 'midi' ? midiDurationSeconds(asset.request.composition) : 0);
         if (!(seconds > 0)) throw new Error('This MIDI clip has no length to render.');
-        const wav = await midiRenderer.renderClip(await readFile(media.path(asset)), await resolveSoundfont(), { seconds });
-        return renderClip(await decodeAudio(wav, 'wav'), input);
+        const midi = await readFile(media.path(asset)), bank = await resolveSoundfont();
+        if (createHash('sha256').update(midi).digest('hex') !== asset.hash) throw new Error('MIDI integrity check failed.');
+        const wav = await midiRenderer.renderClip(midi, bank, { seconds });
+        return { ...await renderClip(await decodeAudio(wav, 'wav'), input), bankHash: bank.hash };
       },
       renderMidiBytes: async (midi, seconds) => midiRenderer.renderClip(midi, await resolveSoundfont(), { seconds }),
       soundfont: async () => { const bank = await resolveSoundfont(); return { name: bank.name, hash: bank.hash, presets: bank.presets }; },

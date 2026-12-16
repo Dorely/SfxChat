@@ -13,6 +13,7 @@ export interface Conversation {
 }
 /** Media a tool attached for the model, kept as an inspectable transcript record. */
 export interface ChatAttachment {
+  comparisonId?: string; target?: string;
   id: string; kind: 'image' | 'audio'; label: string; mediaType: string; bytes: number;
   startSeconds?: number; endSeconds?: number; duration?: number; sampleRate?: number;
 }

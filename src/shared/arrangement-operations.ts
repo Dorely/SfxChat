@@ -138,6 +138,16 @@ export const arrangementOperationDefinitions = {
     description:
       "Create an editable arrangement from an existing MIDI asset, preserving the original.",
   },
+  arrangement_preview: {
+    schema: z.object({ ...revision, edits: z.array(mutation).max(128).default([]),
+      input: renderSchema.default(renderSchema.parse({})), solo: z.array(z.string()).max(64).optional(),
+      mute: z.array(z.string()).max(64).optional() }).strict(),
+    description: "Hear one temporary mix (30 s including tail). Apply optional arrangement_edit edits and solo/mute track IDs without saving. Uses the pinned revision, seed and full pre-roll. Keep with arrangement_keep_preview before the preview expires.",
+  },
+  arrangement_keep_preview: {
+    schema: z.object({ ...revision, previewId: z.string().uuid() }).strict(),
+    description: "Commit the exact temporary recipe as a new revision and register its full stereo render as a take. Pass the original expectedRevision.",
+  },
   arrangement_render: {
     schema: z
       .object({

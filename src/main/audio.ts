@@ -12,7 +12,9 @@ export const MAX_CLIP_SECONDS = 30;
 export const MAX_CLIP_BYTES = 3 * 1024 * 1024;
 const yieldWork = () => new Promise<void>(resolve => setImmediate(resolve));
 export interface DecodedAudio { channels: Float32Array[]; sampleRate: number; decoder: string }
-export interface ClipRender { bytes: Buffer; startFrame: number; endFrame: number; sampleRate: number }
+export interface ClipOptions { startSeconds?: number; endSeconds?: number; channel?: 'mono'|'left'|'right'; fadeInMs?: number; fadeOutMs?: number }
+export const clipLimit = (rate: number) => Math.min(MAX_CLIP_SECONDS * rate, Math.floor((MAX_CLIP_BYTES - 44) / 2));
+export interface ClipRender { bankHash?: string; bytes: Buffer; startFrame: number; endFrame: number; sampleRate: number }
 
 function checkSize(frames: number, channels: number) {
   if (!Number.isSafeInteger(frames) || frames <= 0 || channels < 1 || channels > 8 || frames * channels * 4 > MAX_DECODED_BYTES)
@@ -367,11 +369,16 @@ export function floatWav(channels: Float32Array[], sampleRate: number): Buffer {
 }
 
 /** Renders a bounded mono 16-bit PCM WAV window for attachment to a chat model. */
-export async function renderClip(audio: DecodedAudio, input: { startSeconds?: number; endSeconds?: number }): Promise<ClipRender> {
+export async function renderClip(audio: DecodedAudio, input: ClipOptions): Promise<ClipRender> {
   const totalFrames = audio.channels[0].length;
   const { startFrame, endFrame } = interval(audio, input.startSeconds ?? 0, input.endSeconds ?? totalFrames / audio.sampleRate);
   const frames = endFrame - startFrame;
-  const maxFrames = Math.min(Math.floor(MAX_CLIP_SECONDS * audio.sampleRate), Math.floor(MAX_CLIP_BYTES / 2));
+  const maxFrames = clipLimit(audio.sampleRate);
+  const channels = input.channel && input.channel !== 'mono' ? [audio.channels[input.channel === 'left' ? 0 : 1]] : audio.channels;
+  if (!channels[0]) throw new Error('This file has no right channel.');
+  const fadeIn = Math.round((input.fadeInMs ?? 0) * audio.sampleRate / 1000);
+  const fadeOut = Math.round((input.fadeOutMs ?? 0) * audio.sampleRate / 1000);
+  if (fadeIn + fadeOut > frames) throw new Error('Combined fades cannot exceed the selection duration.');
   if (frames > maxFrames) {
     const limit = Math.max(0.1, Math.floor((maxFrames / audio.sampleRate) * 100) / 100);
     throw new Error(`Audio clips are limited to ${limit} seconds at this sample rate. Pass a narrower startSeconds/endSeconds window (the asset is ${(totalFrames / audio.sampleRate).toFixed(1)} s).`);
@@ -386,8 +393,10 @@ export async function renderClip(audio: DecodedAudio, input: { startSeconds?: nu
     const blockEnd = Math.min(frames, block + 32768);
     for (let i = block; i < blockEnd; i++) {
       let sample = 0;
-      for (const channel of audio.channels) sample += channel[startFrame + i];
-      const mono = Math.max(-1, Math.min(1, sample / audio.channels.length));
+      for (const channel of channels) sample += channel[startFrame + i];
+      if (i < fadeIn) sample *= i / Math.max(1, fadeIn - 1);
+      if (frames - i <= fadeOut) sample *= (frames - i - 1) / Math.max(1, fadeOut - 1);
+      const mono = Math.max(-1, Math.min(1, sample / channels.length));
       bytes.writeInt16LE(Math.round(mono * 32767), 44 + i * 2);
     }
     await yieldWork();

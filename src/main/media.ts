@@ -3,7 +3,7 @@ import { join, extname, basename } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { parseBuffer } from 'music-metadata';
 import type { Asset, AssetKind, AssetLoopPoint, AudioAnalysis, AudioAnalysisInput, AnyGenerationInput, ImportEntry, LoopSearchInput, LoopSeamInput, SpectrogramInput, TrimInput } from '../shared/types';
-import { analyzeAudio, decodeAudio, interval, renderClip, renderTrim, smplChunk, MAX_AUDIO_BYTES, type ClipRender, type DecodedAudio } from './audio';
+import { analyzeAudio, decodeAudio, interval, clipLimit, type ClipOptions, renderClip, renderTrim, smplChunk, MAX_AUDIO_BYTES, type ClipRender, type DecodedAudio } from './audio';
 import { renderSpectrogram, type SpectrogramRender } from './spectrogram';
 import { midiFileDurationSeconds } from './midi';
 import { analyzeWav, WavReader } from './wav-reader';
@@ -71,10 +71,18 @@ export class MediaLibrary {
     return this.withMusic(asset, input.tempoHint, (source, features) => findLoopPoints(source, features, asset, input));
   }
   /** Float channels across a loop's wrap exactly as a loop render plays it. */
-  loopSeam(asset: Asset, input: LoopSeamInput) {
+  loopSeam(asset: Asset, input?: LoopSeamInput) {
     return this.enqueue(async () => {
       const { source, close } = await this.openSource(asset);
-      try { return await renderSeam(source, input); } finally { await close(); }
+      try {
+        if (!input) {
+          const bounds = loopRegion(asset, source);
+          if (!bounds) throw new Error('This sound has no saved loop.');
+          input = { startSeconds: bounds.startFrame / bounds.sampleRate, endSeconds: bounds.endFrame / bounds.sampleRate };
+        }
+        // Both windows must finish reading before closing a streamed WAV.
+        return await renderSeam(source, input);
+      } finally { await close(); }
     });
   }
   samplePcm(asset: Asset) {
@@ -111,14 +119,14 @@ export class MediaLibrary {
     });
   }
   renderTrim(asset: Asset, input: TrimInput) { return this.withAudio(asset, audio => renderTrim(audio, asset, input)); }
-  clip(asset: Asset, input: { startSeconds?: number; endSeconds?: number }): Promise<ClipRender> {
+  clip(asset: Asset, input: ClipOptions): Promise<ClipRender> {
     if (asset.format === 'wav') {
       const pending = this.audioQueue.then(async () => {
         const reader = await WavReader.open(this.path(asset), asset.hash);
         try {
           const startFrame = Math.round((input.startSeconds ?? 0) * reader.sampleRate), endFrame = Math.round((input.endSeconds ?? reader.frames / reader.sampleRate) * reader.sampleRate);
-          if (endFrame - startFrame > reader.sampleRate * 60) throw new Error('Listening clips are limited to 60 seconds. Choose a narrower range.');
-          const clip = await renderClip(await reader.read(startFrame, endFrame), {});
+          if (endFrame - startFrame > clipLimit(reader.sampleRate)) throw new Error(`Choose a window up to ${Math.floor(clipLimit(reader.sampleRate) * 100 / reader.sampleRate) / 100} seconds at this sample rate.`);
+          const clip = await renderClip(await reader.read(startFrame, endFrame), { channel: input.channel, fadeInMs: input.fadeInMs, fadeOutMs: input.fadeOutMs });
           return { ...clip, startFrame, endFrame };
         } finally { await reader.close(); }
       });
