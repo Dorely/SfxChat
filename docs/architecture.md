@@ -2,7 +2,7 @@
 
 ## Runtime and ownership
 
-v0.2 uses Electron, React/TypeScript, electron-vite, and electron-builder with a
+v0.4 uses Electron, React/TypeScript, electron-vite, and electron-builder with a
 Windows x64 NSIS target and Linux x64 AppImage and .deb targets. Exact versions live in
 the lockfile. This document describes implementation; [verification](verification.md)
 records actual checks. [VISION](../VISION.md) remains product intent.
@@ -822,6 +822,36 @@ revision history and recoverable render jobs. `shared/arrangement.ts` validates
 stable IDs, bounds, references and acyclic sidechains. `arrangement-operations`
 owns the catalog, edit and render schemas and bounded transformations. The existing
 operation registry dispatches UI, assistant, CLI and MCP to `main/arrangements.ts`.
+
+Local catalog v2 offers focused pattern, synthesis and effect topics. Tool
+discovery and the catalog expose input JSON schemas so callers can omit fields
+with defaults. `summary` suppresses note arrays in selected replies while
+retaining counts and recipes. A pattern read supports note paging. Summary and
+paged replies never change the complete document kept by the owner.
+
+Pattern writes can supply a generator in place of notes and length.
+`shared/pattern-generator.ts` expands pitch rows and a continuous rhythm at
+write time. Materialization stores ordinary notes with deterministic IDs
+alongside the recipe. Explicit length and notes take precedence on subsequent
+edits, restores, imports and playback. Transformations act on that score,
+optionally on a copy. Agent edits and temporary previews support the same
+ordered list of changes, including individual clips, inserts, automation lanes,
+note upserts and instrument changes. References are checked on the resulting
+document, so a new phrase and a clip playing it can arrive together.
+
+The document additions are optional and require no database migration.
+`shared/performance.ts` expands clips with the document or render seed,
+track or group ID and beat of onset. Simultaneous notes share decisions.
+A track's optional `fixedSeed` overrides the render seed for its performance,
+motion, noise and grains. Mix interactions such as sidechains remain live.
+Live and offline audio trim to section bounds after that step. Per-track
+MIDI export uses the saved document seed and samples repeated controller
+curves with the same interpolation as audio. MIDI omits per-note fine tuning,
+touch and instrument motion. `shared/modulation.ts` validates target-specific
+routes and evaluates curves, oscillators and seeded signals at voice time.
+See [generative guidance](../resources/skill/references/generative.md) for units
+and the difference between a score seed and a render seed.
+
 Temporary arrangement previews are serialized in the arrangement owner. They
 apply the regular edits to an in-memory revision, then use the render worker
 with pre-roll, sample and bank dependencies. The worker output is verified and
@@ -857,8 +887,12 @@ automation, jobs/export and history. Parameter drafts update the shared live cor
 Rendered assets retain exact recipe, engine identity, source hashes, parameters,
 seed and diagnostics. Float32/PCM24 output is 48 kHz; exact loops omit tails.
 Sequential time-aligned stems omit master processing and include separate bus returns.
-Packages carry the recipe, source originals, bank and provenance; MIDI export identifies
-audio-only features explicitly. Missing dependencies fail visibly.
+Packages carry the recipe, source originals, bank and provenance. MIDI export identifies
+audio-only features explicitly. Missing dependencies fail visibly. The current
+`sfx-local-2` renderer accepts packages from the preceding `sfx-local-1` engine
+with the same pinned synthesizer versions. They play through the current engine.
+Keep original audio for byte-exact historical playback. Other engine identifiers
+are rejected.
 
 `wav-reader.ts` streams full-length amplitude summaries and reads bounded ranges for
 events/listening. Loop probes compare head/tail windows without whole-file decode.

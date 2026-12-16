@@ -1,6 +1,6 @@
 # SfxChat file map
 
-Current state: v0.2 Windows desktop and local agent workbench. Actual platform/provider evidence
+The v0.4 desktop and local agent workbench ship for Windows and Linux. Platform and provider evidence
 is recorded in [verification](docs/verification.md).
 
 ## Local workstation additions
@@ -9,13 +9,18 @@ is recorded in [verification](docs/verification.md).
 | --- | --- |
 | [src/shared/arrangement.ts](src/shared/arrangement.ts) | Arrangement, source, parameter and patch contracts; validation and tempo conversion. |
 | [src/shared/arrangement-operations.ts](src/shared/arrangement-operations.ts) | Shared discovery/edit/preview/keep/render schemas and musical transformations. |
+| [src/shared/pattern-generator.ts](src/shared/pattern-generator.ts) | Phrase recipes, pitch order, voice leading, rhythm masks and editable note generation. |
+| [src/shared/performance.ts](src/shared/performance.ts) | Seeded onset choices and shared clip expansion for audio and MIDI export. |
+| [src/shared/modulation.ts](src/shared/modulation.ts) | Additive partials, motion route constraints and per-note control signals. |
 | [src/shared/sound-engine.ts](src/shared/sound-engine.ts), [soundfont-engine.ts](src/shared/soundfont-engine.ts) | Shared block scheduling, instruments/effects and WASM SoundFont lifecycle. |
 | [src/main/arrangements.ts](src/main/arrangements.ts) | Schema-v6 document/history/job ownership, temporary revision previews and keep, pinned dependencies, packages and MIDI export. |
 | [src/main/arrangement-render-worker.ts](src/main/arrangement-render-worker.ts) | Offline streaming mix/stem/variation rendering and encoded-file diagnostics. |
 | [src/main/wav-reader.ts](src/main/wav-reader.ts) | Bounded WAV range decoding and streaming full-length analysis. |
 | [src/renderer/ArrangementStudio.tsx](src/renderer/ArrangementStudio.tsx), [arrangement.css](src/renderer/arrangement.css) | Manual arrangement, note/drum, instrument, mixer, automation, revision and export editors. |
+| [src/renderer/PatternDesigner.tsx](src/renderer/PatternDesigner.tsx), [MotionEditor.tsx](src/renderer/MotionEditor.tsx), [StudioNumber.tsx](src/renderer/StudioNumber.tsx) | Interactive phrase sketches, transformations, performance, timbre, curves and shared numeric inputs. |
 | [src/renderer/arrangement-player.ts](src/renderer/arrangement-player.ts), [arrangement-worker.ts](src/renderer/arrangement-worker.ts), [arrangement-worklet.ts](src/renderer/arrangement-worklet.ts) | User-controlled worker/worklet transport and shared-core live rendering. |
 | [docs/research/local-dsp.md](docs/research/local-dsp.md) | DSP sources, algorithm limits and licensing boundaries. |
+| [resources/skill/references/generative.md](resources/skill/references/generative.md) | Agent recipes for generating, transforming, performing and shaping music and effects. |
 | [docs/workstation-trials.md](docs/workstation-trials.md) | Actual MCP creative trials, preservation evidence, exported candidate inventory and pending listening decisions. |
 | [third-party/wasm-synthesis](third-party/wasm-synthesis/README.md) | Pinned WASM engine sources, hashes, licenses and rebuild directions. |
 | [resources/skill/references/arranging.md](resources/skill/references/arranging.md), [synthesis.md](resources/skill/references/synthesis.md), [mixing.md](resources/skill/references/mixing.md), [sound-design.md](resources/skill/references/sound-design.md), [local-workflow.md](resources/skill/references/local-workflow.md) | General musical/sound-design guidance and local operation workflow, routed by the canonical guidance manifest. |

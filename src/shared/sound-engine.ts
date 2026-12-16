@@ -1,5 +1,6 @@
 import {
   beatSeconds,
+  automationAt,
   secondsBeat,
   valueOf,
   type Arrangement,
@@ -8,6 +9,8 @@ import {
   type SampleMap,
   type Instrument,
 } from "./arrangement";
+import { hash, playedNotes } from "./performance";
+import { defaultPartials, routeValue } from "./modulation";
 
 export interface SoundfontVoice {
   midiNoteOn(channel: number, pitch: number, velocity: number): void;
@@ -33,6 +36,8 @@ interface Event {
   end: number;
   pitch: number;
   velocity: number;
+  cents?: number;
+  touch?: number;
   sampleId?: string;
   offset?: number;
   reverse?: boolean;
@@ -44,17 +49,15 @@ interface Voice extends Event {
   filter: number;
   age: number;
   rng: number;
-  grains: { age: number; start: number; length: number }[];
+  motionSeed: number;
+  cycles: number;
+  position: number;
+  grains: { age: number; start: number; length: number; position: number }[];
   nextGrain: number;
 }
 const db = (value: number) => Math.pow(10, value / 20);
 const clamp = (x: number, low: number, high: number) =>
   Math.max(low, Math.min(high, x));
-const hash = (text: string) => {
-  let n = 2166136261;
-  for (const c of text) n = Math.imul(n ^ c.charCodeAt(0), 16777619);
-  return n >>> 0;
-};
 function random(v: { rng: number }) {
   let x = v.rng;
   x ^= x << 13;
@@ -94,17 +97,23 @@ function oscillator(
   phase: number,
   increment: number,
   shape: Instrument["waveform"],
+  width = 0.5,
 ): number {
   const t = phase % 1;
   if (shape === "sine") return Math.sin(t * Math.PI * 2);
   if (shape === "triangle") return 1 - 4 * Math.abs(t - 0.5);
   if (shape === "square")
     return (
-      (t < 0.5 ? 1 : -1) + blep(t, increment) - blep((t + 0.5) % 1, increment)
+      (t < width ? 1 : -1) + blep(t, increment) - blep((t + (1 - width)) % 1, increment) + (1 - 2 * width)
     );
   return t * 2 - 1 - blep(t, increment);
 }
 class Processor {
+  private phase = 0;
+  private held = [0, 0];
+  private remaining = 0;
+  private allpass = [new Float64Array(4), new Float64Array(4)];
+  private feedback = [0, 0];
   private z1 = [0, 0];
   private z2 = [0, 0];
   private envelope = 0;
@@ -115,6 +124,8 @@ class Processor {
   constructor(private rate: number) { this.delay = [new Float32Array(1), new Float32Array(1)]; this.reverbs = []; }
   process(buffer: Float32Array[], effect: Effect, sidechain?: Float32Array[]) {
     if (effect.bypass) return;
+    if (effect.type === "chorus" && this.delay[0].length === 1)
+      this.delay = [new Float32Array(Math.ceil(this.rate * 0.05)), new Float32Array(Math.ceil(this.rate * 0.05))];
     if (effect.type === 'delay' && this.delay[0].length === 1) this.delay = [new Float32Array(this.rate * 2 + 1), new Float32Array(this.rate * 2 + 1)];
     if (effect.type === 'reverb' && !this.reverbs.length) this.reverbs = [0.0297, 0.0371, 0.0411, 0.0437].map(t => new Float32Array(Math.round(this.rate * t)));
     const p = effect.params,
@@ -123,17 +134,23 @@ class Processor {
     const w = (2 * Math.PI * cutoff) / this.rate,
       cos = Math.cos(w),
       alpha = Math.sin(w) / (2 * valueOf(p, "resonance"));
+    const high = effect.type === "highpass", band = effect.type === "bandpass";
     const a0 = 1 + alpha,
-      b0 = (1 - cos) / 2 / a0,
-      b1 = (1 - cos) / a0,
-      b2 = b0,
+      b0 = band ? alpha / a0 : (high ? 1 + cos : 1 - cos) / 2 / a0,
+      b1 = band ? 0 : (high ? -1 - cos : 1 - cos) / a0,
+      b2 = band ? -b0 : b0,
       a1 = (-2 * cos) / a0,
       a2 = (1 - alpha) / a0;
     const delayFrames = Math.min(
       this.delay[0].length - 1,
       Math.round(valueOf(p, "time") * this.rate),
     );
+    const modulated = ["ring", "chorus", "phaser", "tremolo"].includes(effect.type);
+    const phaseStep = valueOf(p, effect.type === "ring" ? "carrier" : "rate") / this.rate;
+    const depth = valueOf(p, "depth"), levels = 2 ** (Math.round(valueOf(p, "bits")) - 1);
     for (let i = 0; i < buffer[0].length; i++) {
+      const wave = modulated ? Math.sin(2 * Math.PI * this.phase) : 0;
+      if (modulated) this.phase = (this.phase + phaseStep) % 1;
       let compression = 1;
       if (effect.type === 'compressor') {
       const level = Math.max(
@@ -159,6 +176,43 @@ class Processor {
         const x = buffer[ch][i];
         let y = x;
         switch (effect.type) {
+          case "ring":
+            y = x * (1 - mix + mix * wave);
+            break;
+          case "tremolo":
+            y = x * (1 - depth * (0.5 - 0.5 * wave));
+            break;
+          case "crusher":
+            if (!this.remaining) this.held[ch] = Math.round(x * levels) / levels;
+            y = x * (1 - mix) + this.held[ch] * mix;
+            break;
+          case "chorus": {
+            const line = this.delay[ch];
+            const lag = (0.018 + (ch ? -1 : 1) * 0.009 * depth * wave) * this.rate;
+            const at = (this.index + line.length - lag) % line.length;
+            const left = Math.floor(at), fraction = at - left;
+            const wet = line[left] * (1 - fraction) + line[(left + 1) % line.length] * fraction;
+            line[this.index] = x;
+            y = x * (1 - mix) + wet * mix;
+            break;
+          }
+          case "phaser": {
+            const f = 800 * 2 ** (wave * depth * 2.5);
+            const k = Math.tan(Math.PI * Math.min(0.45, f / this.rate));
+            const coefficient = (k - 1) / (k + 1);
+            let wet = x + Math.tanh(this.feedback[ch]) * valueOf(p, "feedback");
+            const stages = this.allpass[ch];
+            for (let j = 0; j < stages.length; j++) {
+              const out = coefficient * wet + stages[j];
+              stages[j] = wet - coefficient * out;
+              wet = out;
+            }
+            this.feedback[ch] = wet;
+            y = x * (1 - mix) + wet * mix;
+            break;
+          }
+          case "highpass":
+          case "bandpass":
           case "filter":
           case "eq": {
             const low = b0 * x + this.z1[ch];
@@ -214,6 +268,8 @@ class Processor {
         }
         buffer[ch][i] = Number.isFinite(y) ? y : 0;
       }
+      if (effect.type === "crusher")
+        this.remaining = this.remaining ? this.remaining - 1 : Math.round(valueOf(p, "holdFrames")) - 1;
       this.index = (this.index + 1) % this.delay[0].length;
     }
   }
@@ -224,7 +280,7 @@ export class SoundEngine {
   private cursors = new Map<string, number>();
   private voices = new Map<string, Voice[]>();
   private processors = new Map<string, Processor>();
-  private fontNotes = new Map<string, Event[]>();
+  private fontNotes = new Map<string, Map<number, number>>();
   private fonts: Record<string, FontState>;
   private trackOrder: string[] = [];
   constructor(
@@ -232,12 +288,14 @@ export class SoundEngine {
     public sampleRate: number,
     private samples: SampleMap,
     fonts: Record<string, FontState> = {},
+    private endBeat?: number,
   ) {
     this.fonts = fonts;
     this.compile();
   }
   private compile() {
     this.events.clear();
+    const end = Math.min(this.endBeat ?? this.document.length, this.document.length);
     this.trackOrder = [];
     const visit = (t: Track) => {
       if (this.trackOrder.includes(t.id)) return;
@@ -250,13 +308,13 @@ export class SoundEngine {
       visit(track);
       const events: Event[] = [];
       for (const clip of track.clips) {
-        if (clip.sampleId)
+        if (clip.sampleId && clip.start < end)
           events.push({
             frame: Math.round(
               beatSeconds(this.document, clip.start) * this.sampleRate,
             ),
             end: Math.round(
-              beatSeconds(this.document, clip.start + clip.length) *
+              beatSeconds(this.document, Math.min(end, clip.start + clip.length)) *
                 this.sampleRate,
             ),
             pitch: 60 + clip.transpose,
@@ -265,32 +323,18 @@ export class SoundEngine {
             offset: clip.offset,
             reverse: clip.reverse,
           });
-        else {
-          const pattern = this.document.patterns.find(
-            (p) => p.id === clip.patternId,
-          )!;
-          for (let repeat = 0; repeat < clip.length; repeat += pattern.length) {
-            for (const note of pattern.notes) {
-              const start = repeat + note.start - clip.offset;
-              if (start < 0 || start >= clip.length) continue;
-              events.push({
-                frame: Math.round(
-                  beatSeconds(this.document, clip.start + start) *
-                    this.sampleRate,
-                ),
-                end: Math.round(
-                  beatSeconds(
-                    this.document,
-                    clip.start + Math.min(clip.length, start + note.duration),
-                  ) * this.sampleRate,
-                ),
-                pitch: clamp(note.pitch + clip.transpose, 0, 127),
-                velocity: note.velocity * clip.gain,
-              });
-            }
-            if (!clip.repeat) break;
-          }
-        }
+      }
+      // A performance can move onsets across a section boundary. Crop only after variation.
+      for (const note of playedNotes(this.document, track)) {
+        if (note.start >= end) continue;
+        events.push({
+          frame: Math.round(beatSeconds(this.document, note.start) * this.sampleRate),
+          end: Math.round(beatSeconds(this.document, Math.min(end, note.end)) * this.sampleRate),
+          pitch: note.pitch,
+          velocity: note.velocity,
+          cents: note.cents,
+          touch: note.touch,
+        });
       }
       events.sort((a, b) => a.frame - b.frame);
       if (events.length > 200000)
@@ -303,7 +347,7 @@ export class SoundEngine {
           : events.findIndex((e) => e.frame >= this.frame),
       );
       this.voices.set(track.id, this.voices.get(track.id) ?? []);
-      this.fontNotes.set(track.id, this.fontNotes.get(track.id) ?? []);
+      this.fontNotes.set(track.id, this.fontNotes.get(track.id) ?? new Map());
     }
   }
   update(document: Arrangement) {
@@ -325,17 +369,8 @@ export class SoundEngine {
     };
     const beat = secondsBeat(this.document, this.frame / this.sampleRate);
     for (const lane of track.automation) {
-      const points = lane.points;
-      if (beat < points[0].beat) continue;
-      let i = 0;
-      while (i + 1 < points.length && points[i + 1].beat <= beat) i++;
-      const a = points[i],
-        b = points[i + 1],
-        value =
-          b && lane.interpolation === "linear"
-            ? a.value +
-              ((b.value - a.value) * (beat - a.beat)) / (b.beat - a.beat)
-            : a.value;
+      const value = automationAt(lane, beat);
+      if (value === undefined) continue;
       const parts = lane.target.split(".");
       if (parts.length === 1) {
         if (parts[0] === "gain") copy.gain = value;
@@ -352,6 +387,23 @@ export class SoundEngine {
       p = ins.params,
       age = voice.age / this.sampleRate,
       held = (voice.end - voice.frame) / this.sampleRate;
+    let pitch = (voice.cents ?? 0) / 100, gainOffset = 0, pan = 0, octaves = 0, index = 0, blend = 0, width = 0, position = 0;
+    if (!voice.sampleId && ins.motion) {
+      for (let i = 0; i < ins.motion.length; i++) {
+        const route = ins.motion[i];
+        const delta = route.depth * routeValue(route, age, held, voice.pitch, voice.velocity, voice.motionSeed + i, voice.touch);
+        switch (route.target) {
+          case "pitch": pitch += delta; break;
+          case "gain": gainOffset += delta; break;
+          case "pan": pan += delta; break;
+          case "cutoff": octaves += delta; break;
+          case "fmIndex": index += delta; break;
+          case "morph": blend += delta; break;
+          case "pulseWidth": width += delta; break;
+          case "position": position += delta; break;
+        }
+      }
+    }
     const env = voice.sampleId
       ? Math.min(
           1,
@@ -365,7 +417,7 @@ export class SoundEngine {
         Math.pow(
           2,
           (voice.pitch -
-            69 +
+            69 + clamp(pitch, -96, 96) +
             valueOf(p, "pitchBend") +
             valueOf(p, "pitchFall") * Math.exp(-age * 30)) /
             12,
@@ -399,7 +451,7 @@ export class SoundEngine {
           (voice.pitch -
             (voice.sampleId
               ? 60
-              : (pad?.rootPitch ?? valueOf(p, "rootPitch")))) /
+              : (pad?.rootPitch ?? valueOf(p, "rootPitch"))) + clamp(pitch, -96, 96)) /
             12,
         ),
         reverse = voice.reverse ?? valueOf(p, "reverse") >= 0.5;
@@ -426,7 +478,9 @@ export class SoundEngine {
           );
           voice.grains.push({
             age: 0,
-            start: random(voice) * length * valueOf(p, "grainSpread"),
+            start: Math.min(length - 1, length * clamp(
+              valueOf(p, "position") + position + random(voice) * valueOf(p, "grainSpread"), 0, 1)),
+            position: 0,
             length: grainLength,
           });
           voice.nextGrain =
@@ -436,9 +490,9 @@ export class SoundEngine {
         for (const grain of voice.grains) {
           const window =
               0.5 - 0.5 * Math.cos((2 * Math.PI * grain.age) / grain.length),
-            pos =
-              grain.start +
-              ((grain.age * source.sampleRate) / this.sampleRate) * ratio;
+            pos = grain.start + (ins.motion?.length || voice.cents ? grain.position :
+              ((grain.age * source.sampleRate) / this.sampleRate) * ratio);
+          grain.position += (source.sampleRate / this.sampleRate) * ratio;
           x += read(pos, 0) * window;
           right += read(pos, 1) * window;
           grain.age++;
@@ -450,36 +504,53 @@ export class SoundEngine {
         x /= normal;
         right /= normal;
       } else {
-        x = read(age * source.sampleRate * ratio, 0);
-        right = read(age * source.sampleRate * ratio, 1);
+        const at = !voice.sampleId && (ins.motion?.length || voice.cents) ? voice.position : age * source.sampleRate * ratio;
+        x = read(at, 0);
+        right = read(at, 1);
+        voice.position += (source.sampleRate / this.sampleRate) * ratio;
       }
-    } else if (ins.type === "fm")
+    } else if (ins.type === "additive") {
+      voice.cycles += increment;
+      const morph = clamp(valueOf(p, "morph") + blend, 0, 1);
+      for (const partial of ins.partials ?? defaultPartials) {
+        const rate = partial.ratio * increment;
+        if (rate >= 0.5) continue;
+        const amplitude = partial.gain + ((partial.endGain ?? partial.gain) - partial.gain) * morph;
+        const decay = partial.decay ? Math.exp(-age / partial.decay) : 1;
+        x += amplitude * decay * Math.min(1, (0.5 - rate) * 20) *
+          Math.sin(2 * Math.PI * (voice.cycles * partial.ratio + partial.phase));
+      }
+    } else if (ins.type === "fm") {
+      const decay = valueOf(p, "fmDecay");
       x = Math.sin(
         2 * Math.PI * voice.phase +
-          valueOf(p, "fmIndex") *
-            Math.exp(-age * 2) *
+          clamp(valueOf(p, "fmIndex") + index, 0, 20) *
+            (decay ? Math.exp(-age / decay) : 1) *
             Math.sin(2 * Math.PI * voice.modPhase),
       );
-    else if (ins.type === "noise") x = random(voice) * 2 - 1;
+    } else if (ins.type === "noise") x = random(voice) * 2 - 1;
     else if (ins.type === "resonator")
       x =
         (random(voice) * 2 - 1) * valueOf(p, "noise") +
         (Math.sin(voice.phase * Math.PI * 2) +
           Math.sin(voice.modPhase * Math.PI * 2) * 0.35) *
           Math.exp(-age * (1 + valueOf(p, "brightness") * 10));
-    else
+    else {
+      const duty = clamp(valueOf(p, "pulseWidth") + width, 0.02, 0.98);
       x =
-        (oscillator(voice.phase, increment, ins.waveform) +
+        (oscillator(voice.phase, increment, ins.waveform, duty) +
           oscillator(
             voice.phase2,
             increment * Math.pow(2, valueOf(p, "detune") / 1200),
             ins.waveform,
+            duty,
           )) *
           0.5 +
         (random(voice) * 2 - 1) * valueOf(p, "noise");
+    }
     if (right === undefined) {
       const cutoff =
-        valueOf(p, "cutoff") *
+        valueOf(p, "cutoff") * (octaves ? 2 ** clamp(octaves, -10, 10) : 1) *
         (1 -
           valueOf(p, "lfoDepth") *
             (0.5 + 0.5 * Math.sin(2 * Math.PI * age * valueOf(p, "lfoRate"))));
@@ -495,7 +566,11 @@ export class SoundEngine {
     }
     voice.age++;
     const gain =
-      env * voice.velocity * (voice.sampleId ? 1 : valueOf(p, "gain"));
+      env * voice.velocity * (voice.sampleId ? 1 : clamp(valueOf(p, "gain") + gainOffset, 0, 2));
+    if (pan) {
+      const angle = (clamp(pan, -1, 1) + 1) * Math.PI / 4;
+      return [x * gain * Math.SQRT2 * Math.cos(angle), right * gain * Math.SQRT2 * Math.sin(angle)];
+    }
     return [x * gain, right * gain];
   }
   process(
@@ -518,8 +593,10 @@ export class SoundEngine {
         buffer = [new Float32Array(frames), new Float32Array(frames)];
       const events = this.events.get(id)!,
         voices = this.voices.get(id)!,
-        font = this.fonts[id];
+        font = Object.hasOwn(this.fonts, id) ? this.fonts[id] : undefined;
       let cursor = this.cursors.get(id)!;
+      const held = this.fontNotes.get(id)!;
+      const seed = track.fixedSeed ?? this.document.seed;
       if (font) {
         const p = track.instrument.params;
         if (!font.presets.has(`${Math.round(valueOf(p, 'bank'))}:${Math.round(valueOf(p, 'program'))}`)) throw new Error(`SoundFont preset is unavailable on track ${track.name}. Choose a preset from the local catalog.`);
@@ -538,6 +615,13 @@ export class SoundEngine {
       }
       for (let i = 0; i < frames; ) {
         const absolute = this.frame + i;
+        // Release before re-attacking the same key, even on an exact grid boundary.
+        if (font) for (const [pitch, end] of held) {
+          if (end <= absolute) {
+            font.synth.midiNoteOff(0, pitch);
+            held.delete(pitch);
+          }
+        }
         while (cursor < events.length && events[cursor].frame <= absolute) {
           const event = events[cursor++];
           if (font && !event.sampleId) {
@@ -546,7 +630,7 @@ export class SoundEngine {
               event.pitch,
               Math.round(clamp(event.velocity, 0, 1) * 126 + 1),
             );
-            this.fontNotes.get(id)!.push(event);
+            held.set(event.pitch, Math.max(absolute + 1, event.end));
           } else {
             if (voices.length >= 64) voices.shift();
             voices.push({
@@ -556,24 +640,20 @@ export class SoundEngine {
               modPhase: 0,
               filter: 0,
               age: 0,
-              rng: hash(`${this.document.seed}:${id}:${cursor}`) || 1,
+              motionSeed: hash(`${seed}:${id}:${event.frame}:${event.pitch}`),
+              cycles: 0,
+              position: 0,
+              rng: hash(`${seed}:${id}:${cursor}`) || 1,
               grains: [],
               nextGrain: 0,
             });
           }
         }
         if (font) {
-          const held = this.fontNotes.get(id)!;
-          for (const event of held)
-            if (event.end <= absolute) font.synth.midiNoteOff(0, event.pitch);
-          this.fontNotes.set(
-            id,
-            held.filter((e) => e.end > absolute),
-          );
           const next = Math.min(
             this.frame + frames,
             events[cursor]?.frame ?? Infinity,
-            ...this.fontNotes.get(id)!.map((e) => e.end),
+            ...held.values(),
           );
           const count = Math.max(1, next - absolute);
           font.synth.render([

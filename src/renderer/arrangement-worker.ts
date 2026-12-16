@@ -18,12 +18,6 @@ let engine: SoundEngine | undefined,
   endFrame = 0,
   endBeat: number | undefined,
   stopped = false;
-function playbackDocument(raw: unknown) {
-  const doc = validateArrangement(raw);
-  const end = Math.min(endBeat ?? doc.length, doc.length);
-  for (const track of doc.tracks) track.clips = track.clips.filter(c => c.start < end).map(c => ({ ...c, length: Math.min(c.length, end - c.start) }));
-  return doc;
-}
 const fail = (error: unknown) => {
   stopped = true;
   self.postMessage({
@@ -35,7 +29,7 @@ self.onmessage = (event) => {
     const message = event.data;
     if (message.action === "start") {
       endBeat = message.endBeat;
-      const document = playbackDocument(message.document),
+      const document = validateArrangement(message.document),
         rate: number = message.sampleRate;
       if (message.bank) {
         self.importScripts(message.libraryUrl);
@@ -48,6 +42,7 @@ self.onmessage = (event) => {
         rate,
         message.samples as SampleMap,
         await createFonts(document, rate, message.bank),
+        endBeat,
       );
       const startFrame = Math.round(
         beatSeconds(document, message.startBeat ?? 0) * rate,
@@ -65,7 +60,7 @@ self.onmessage = (event) => {
       self.postMessage({ ready: true, frame: engine.frame });
       fill();
     } else if (message.action === "update") {
-      const next = playbackDocument(message.document);
+      const next = validateArrangement(message.document);
       engine?.update(next);
       if (engine) endFrame = Math.round((beatSeconds(next, Math.min(endBeat ?? next.length, next.length)) + 3) * engine.sampleRate);
     } else if (message.action === "stop") {

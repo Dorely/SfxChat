@@ -4,6 +4,9 @@ Use `local_catalog` for available patches, parameters, and limits. Subtractive
 synthesis filters a harmonically rich source; FM modulates a carrier; sampling
 replays source audio; granular playback overlaps windowed fragments. Noise and
 decaying resonant tones supply other ingredients. Choose by required behavior.
+For editable partials, per-note pitch and tone curves, granular scanning,
+seeded motion and repeated automation, read generative guidance. Use additive
+when individual overtone ratios or decay times matter.
 
 For “a rounded low tone with a little bite,” an original starting patch is a
 subtractive saw with detune 3 cents, cutoff 900 Hz, attack 0.008 s, decay 0.15 s,

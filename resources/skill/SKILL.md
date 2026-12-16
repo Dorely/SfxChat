@@ -25,7 +25,9 @@ editable local synthesis needs no provider, API key, or paid generation.
    [review workflow](references/workflow.md) for candidate decisions. These teach
    general principles. Derive stylistic choices from user briefs; do not invent
    fixed genre profiles, emotion mappings, or guarantees of memorability.
-3. For local work discover `local_catalog`, save intent and structure, then add
+3. For local work read [generative techniques](references/generative.md) for
+   pattern recipes, note motion, additive spectra and seeded performances.
+   Discover `local_catalog` (optional topic patterns, synthesis or effects), save intent and structure, then add
    patterns/tracks incrementally. Use stable IDs and expected revisions. Clone a
    shared pattern to vary only one occurrence. Render a short preview before
    developing a long work. Preserve theme notes when changing instrumentation,

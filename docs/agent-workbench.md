@@ -186,6 +186,38 @@ Validation messages name the field and, for `requestId`, `sessionId` and `projec
 how to obtain a valid value; unknown fields list the fields the operation accepts.
 Neither readiness nor successful compilation proves that a provider account works.
 
+## Generative Studio
+
+For editable music and sound effects, load the `generative` and
+`local-workflow` guidance topics. These operations run locally. The
+[worked example](../resources/skill/references/generative.md) goes from a short
+pitch and rhythm recipe to a call and answer, then covers patch changes,
+per-note motion, timing variations and cyclic automation.
+
+1. Ask `local_catalog` for `topic` set to `patterns`, `synthesis` or `effects`.
+   Omit the topic to include the full catalog and SoundFont presets.
+2. Supply `projectId` and `document` to `arrangement_create`. Include patterns
+   and a clip on a track for each phrase you want to hear. A pattern accepts
+   either `generator` alone or explicit `length` and `notes`. The latter take
+   precedence even if a generator remains attached. Reusing a recipe with
+   a new ID keeps hand edits on the original.
+3. Use `arrangement_get` with `patternId`, `noteOffset` and `noteLimit` for a
+   page of notes. Set `summary:true` on a regular get, create, edit, render or
+   job read to return counts in place of note arrays. Keep partial reads out
+   of full replacement writes.
+4. Try `arrangement_preview` with `expectedRevision` and an ordered list of edits.
+   Use `transform` with `copyId`, then `clip` to place it. Use `notes` for complete
+   note upserts and ID removals. A `shape` edit can start from a named patch,
+   merge parameters or replace motion, partials or performance. Each `effect`,
+   `clip` or `automation` edit replaces or appends one item by ID. Use
+   `removeFromTrack` to delete one item. Keep an audition with
+   `arrangement_keep_preview` or use `arrangement_edit` to write without a take.
+5. Queue `arrangement_render` with a session and request ID. For a family of
+   takes use an explicit seed and up to 16 variations. An arrangement with
+   no seed-sensitive parts will repeat unchanged. Inspect `arrangement_job`
+   and listen before recommending. Use `arrangement_export` for a portable
+   package or a MIDI version with a limitations manifest.
+
 ## MIDI composition
 
 `compose_midi` writes note data (positions and lengths in quarter-note beats, an optional General

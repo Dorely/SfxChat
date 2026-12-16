@@ -1,3 +1,65 @@
+# Generative Studio v0.4.0 (2026-12-16)
+
+Windows x64 and Ubuntu x64 in WSL passed `npm run typecheck` and the production
+build with the native helper and agent CLI. Both packaged guide hashes matched
+the live Ubuntu guidance response. Used the Ubuntu `npm run dev:browser`
+host with the real library, browser controls, CLI and stdio MCP. Stopped all
+development hosts, restored the previous project and removed the scratch
+build and fresh import profile. The authored studies remain in a separate
+project in the Ubuntu library.
+
+## Agent and editor checks
+
+- Inspected MCP discovery and the focused catalog for optional defaults.
+  Used the packaged Turning light example, then placed a transformed answer
+  and chorus in a preview. Removing that insert changed the result without
+  changing the source revision. Exercised targeted notes, lane and shape
+  changes, named patches, score summaries, paged reads and copy transforms.
+  A kept stereo take with rotation, inversion and articulation matched its
+  preview hash. Wrong instrument targets, malformed curves, an overfull
+  pattern, an undersized cycle and a stale revision were rejected.
+- In Studio, changed a 20-note motif to 40 strummed notes in a draft, redistributed
+  the hits, changed a partial ratio from 3 to 2.97, added motion, prepared a mix
+  and discarded the draft. Played Prism latch once with Loop off. Checked four
+  repeating expression swells and a different cycle length. A scale transform
+  on a copy moved pitch 67 to 71 while retaining −9 cents and touch 0.35.
+  Verified the guide, independent track locks and autosave. Unlocking and
+  relocking the knock returned the same document and stereo hash in revision 3.
+- Inspected two exported MIDI tracks and repeated CC11 expression changes
+  from 62 to 110. A SoundFont piano preview with a two-beat pattern, 2.5-beat
+  offset and four-beat clip had eight audible attacks including adjacent
+  same-pitch notes. The bundled FluidSynth WASM logged file-test and stat
+  stub messages during bank loading. The bank loaded and rendered.
+- Repeated a solo noisy knock with seeds 17 and 18. Locked SHA-256 was
+  `aee18e3f0ee4702cd748cb7878ac73ea63c256b7e753b7b2f6257a2934362570`
+  for both. It changed with the lock removed. Switched the lock to the scatter
+  via MCP, then rendered two mixes with stems. Only the scatter stem matched
+  across variations.
+
+## Local audio evidence
+
+Exported five arrangements with full dependencies, nine stereo 48 kHz float
+WAVs and their manifests. Checked WAV hashes against the sidecars. Extracted
+the example archive and reopened all five packages in a fresh Ubuntu profile.
+All nine full-length previews matched the original stereo SHA-256 hashes with
+the listed seeds and tails. Diagnostics reported zero clipped samples.
+
+| Study | Seed(s) | Tail, seconds | Frames per take | Sample peak |
+| --- | --- | --- | --- | --- |
+| Glasshouse | 31 | 1.60 | 899657 | 0.693 |
+| Turning light | 31 | 1.40 | 259200 | 0.497 |
+| Prism latch | 72–74 | 0.48 | 83040 | 0.581–0.609 |
+| Crystal undertow | 218 | 0.54 | 169920 | 0.364 |
+| Pebble spill | 17–19 | 0.15 | 55200 | 0.420–0.495 |
+
+Model listening used mono reductions and MCP audio. Glasshouse builds a
+bright answering line over a pulsing low part. Prism latch rises quickly into
+different short chime tails. Crystal undertow stretches and reverses that
+source. In Pebble spill, a shorter decay reduced the pitched ringing and a
+smooth gain lane quieted later taps. Human preference and stereo playback
+quality remain open. No paid generation, chat login, provider integration,
+Windows UI or installed-app upgrade was exercised in this pass.
+
 # Shared listening and revisions (2026-12-16)
 
 - Windows x64 and Ubuntu x64 under WSL passed `npm run typecheck` and production

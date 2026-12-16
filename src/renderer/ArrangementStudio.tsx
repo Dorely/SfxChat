@@ -13,6 +13,7 @@ import {
   tempoSchema,
   busSchema,
   automationSchema,
+  automationAt,
   clipSchema,
   validateArrangement,
   sourceIds,
@@ -25,7 +26,6 @@ import {
 } from "../shared/arrangement";
 import {
   renderSchema,
-  transformSchema,
 } from "../shared/arrangement-operations";
 import type { Snapshot } from "../shared/types";
 import type { ArrangementJob } from "../main/arrangements";
@@ -34,15 +34,21 @@ import { ArrangementPlayer } from "./arrangement-player";
 import { CardActions } from './ListeningActions';
 import { audioUrl } from './Comparison';
 import { workbench } from "./workbench";
+import { PatternDesigner, PerformanceEditor, TransformEditor } from "./PatternDesigner";
+import { MotionEditor } from "./MotionEditor";
 import "./arrangement.css";
 
 const uid = () => crypto.randomUUID();
 const draftCache = new Map<string, {record: ArrangementRecord; draft: Arrangement; trying: boolean}>();
 const parameterLabel = (key: string) => ({ gain: 'Level', attack: 'Attack (s)', decay: 'Decay (s)', release: 'Release (s)', cutoff: 'Cutoff (Hz)', detune: 'Detune (cents)', lfoRate: 'Modulation rate (Hz)', lfoDepth: 'Modulation depth', fmRatio: 'FM ratio', fmIndex: 'FM amount', rootPitch: 'Root MIDI note', sampleStart: 'Region start (s)', sampleEnd: 'Region end (s; 0 = full)', grainSize: 'Grain length (s)', grainDensity: 'Grains per second', grainSpread: 'Grain spread', pitchFall: 'Pitch fall (semitones)', program: 'GM program (0–127)', bank: 'Bank (128 = drums)', expression: 'Expression', pedal: 'Sustain pedal', pitchBend: 'Pitch bend (semitones)', threshold: 'Threshold (dB)', time: 'Delay time (s)', eqDb: 'Low-band gain (dB)' } as Record<string, string>)[key] ?? key[0].toUpperCase() + key.slice(1);
-const integerParameter = (key: string) => ['program', 'bank', 'expression', 'pedal', 'rootPitch', 'loop', 'reverse'].includes(key);
+const integerParameter = (key: string) => ['program', 'bank', 'expression', 'pedal', 'rootPitch', 'loop', 'reverse', 'bits', 'holdFrames'].includes(key);
+const extraLabels: Record<string, string> = {
+  fmDecay: "FM decay (s, 0 sustains)", pulseWidth: "Pulse width", morph: "Morph · A to B",
+  position: "Grain position", rate: "Rate (Hz)", holdFrames: "Hold (frames)", carrier: "Carrier (Hz)",
+};
 const panelHelp: Record<string, [string, string]> = {
   Arrange: ['local-workflow', 'Build sections and give each track a clear role. Positions use quarter-note beats.'],
-  Notes: ['music-craft', 'Patterns are reusable. Edit a shared pattern to change every placement; duplicate it for a variation.'],
+  Notes: ['generative', 'Write notes directly or generate a phrase from a rhythm and pitch list. Edits to a pattern affect every clip that uses it.'],
   Instrument: ['synthesis', 'Shape the source sound. Changes preview during playback; source changes require a fresh Play.'],
   Mix: ['mixing', 'Balance tracks, shape tone, and send several parts into a shared space.'],
   Automation: ['mixing', 'Draw change over time. Automation overrides the corresponding manual control during playback.'],
@@ -98,7 +104,7 @@ function Parameters({
           value = values[key] ?? fallback;
         return (
           <label key={key}>
-            {parameterLabel(key)}
+            {extraLabels[key] ?? parameterLabel(key)}
             <span className="arr-parameter-value">
               <input
                 aria-label={`${key} slider`}
@@ -271,10 +277,7 @@ export default function ArrangementStudio({
     setTrialUrl(url);
     return ()=>{if (audition.isCurrent(trial.previewId)) audition.stop(); audition.forget(url); URL.revokeObjectURL(url);};
   },[trial]);
-  const [renderInput, setRenderInput] = useState(renderSchema.parse({})),
-    [transform, setTransform] = useState(
-      transformSchema.parse({ patternId: "", mode: "transpose", amount: 12 }),
-    );
+  const [renderInput, setRenderInput] = useState(renderSchema.parse({}));
   const [path, setPath] = useState(""),
     [format, setFormat] = useState<"package" | "midi">("package"),
     [help, setHelp] = useState<Record<string, string>>({}),
@@ -1052,6 +1055,9 @@ export default function ArrangementStudio({
                           />
                         </label>
                       </div>
+                      <PerformanceEditor performance={track.performance} seed={draft.seed} fixedSeed={track.fixedSeed}
+                        setFixedSeed={seed => updateTrack(t => { t.fixedSeed = seed; })}
+                        change={next => updateTrack(t => { t.performance = next; })} />
                       {track.clips.map((c, i) => (
                         <details key={c.id} open>
                           <summary>{c.name}</summary>
@@ -1221,6 +1227,24 @@ export default function ArrangementStudio({
               )}
               {panel === "Notes" && (
                 <>
+                  <PatternDesigner key={JSON.stringify([record?.id, pattern?.id, pattern?.generator])}
+                    pattern={pattern} track={track} length={draft.length}
+                    apply={(value, replace, place) => {
+                      const id = replace && pattern ? pattern.id : uid();
+                      const name = replace && pattern ? pattern.name : `Phrase ${draft.patterns.length + 1}`;
+                      edit(d => {
+                        const current = d.patterns.find(p => p.id === id);
+                        if (current) Object.assign(current, value);
+                        else d.patterns.push(patternSchema.parse({ id, name, ...value }));
+                        if (place !== undefined && track)
+                          d.tracks.find(t => t.id === track.id)!.clips.push(clipSchema.parse({
+                            id: uid(), name, patternId: id, start: place, length: value.length,
+                          }));
+                      });
+                      selectPattern(id);
+                      setNotice(place !== undefined ? `Placed ${name} at beat ${place}.` :
+                        replace ? `Replaced notes in ${name}.` : `Created ${name}. Add a clip in Arrange to hear it.`);
+                    }} />
                   <div className="arr-row">
                     <select
                       aria-label="Pattern"
@@ -1441,13 +1465,15 @@ export default function ArrangementStudio({
                                   "start",
                                   "duration",
                                   "velocity",
+                                  "cents",
+                                  "touch",
                                 ] as const
                               ).map((key) => (
                                 <NumberField
                                   key={key}
                                   label={`Note ${i + 1} ${key}`}
-                                  value={n[key]}
-                                  step={key === "pitch" ? 1 : 0.01}
+                                  value={n[key] ?? 0}
+                                  step={key === "pitch" || key === "cents" ? 1 : 0.01}
                                   onChange={(v) =>
                                     edit((d) => {
                                       d.patterns.find(
@@ -1489,76 +1515,14 @@ export default function ArrangementStudio({
                       >
                         Add note
                       </button>
-                      <h3>Transform pattern</h3>
-                      <div className="arr-row">
-                        <select
-                          aria-label="Transformation"
-                          value={transform.mode}
-                          onChange={(e) =>
-                            setTransform({
-                              ...transform,
-                              mode: e.target.value as typeof transform.mode,
-                            })
-                          }
-                        >
-                          {transformSchema.shape.mode.options.map((m) => (
-                            <option key={m}>{m}</option>
-                          ))}
-                        </select>
-                        <NumberField
-                          label="Amount"
-                          value={transform.amount}
-                          onChange={(v) =>
-                            setTransform({ ...transform, amount: v })
-                          }
-                        />
-                        <NumberField
-                          label="Grid beats"
-                          value={transform.grid}
-                          onChange={(v) =>
-                            setTransform({ ...transform, grid: v })
-                          }
-                        />
-                        <NumberField
-                          label="Repeats"
-                          value={transform.repeats}
-                          step={1}
-                          onChange={(v) =>
-                            setTransform({ ...transform, repeats: v })
-                          }
-                        />
-                        <NumberField
-                          label="Transform seed"
-                          value={transform.seed}
-                          step={1}
-                          onChange={(v) =>
-                            setTransform({ ...transform, seed: v })
-                          }
-                        />
-                        <button
-                          disabled={dirty || busy}
-                          onClick={() =>
-                            void run(async () => {
-                              const transformed = await workbench<ArrangementRecord>(
-                                  "arrangement_transform",
-                                  {
-                                    projectId,
-                                    arrangementId: record!.id,
-                                    expectedRevision: record!.revision,
-                                    input: {
-                                      ...transform,
-                                      patternId: pattern.id,
-                                    },
-                                  },
-                                );
-                              undo.current.push(record!.revision); redo.current = [];
-                              accept(transformed);
-                            })
-                          }
-                        >
-                          Apply to saved pattern
-                        </button>
-                      </div>
+                      <TransformEditor draft={draft} pattern={pattern} apply={result => {
+                        edit(d => {
+                          if (result.id === pattern.id) d.patterns[d.patterns.findIndex(p => p.id === result.id)] = result;
+                          else d.patterns.push(result);
+                        });
+                        selectPattern(result.id);
+                        if (result.id !== pattern.id) setNotice("Created a transformed copy. Place it with a clip in Arrange.");
+                      }}/>
                     </>
                   )}
                 </>
@@ -1627,7 +1591,7 @@ export default function ArrangementStudio({
                       )}
                     </div>
                     <Parameters
-                      keys={instrumentParams[track.instrument.type]}
+                      keys={instrumentParams[track.instrument.type].filter(k => k !== "pulseWidth" || track.instrument.waveform === "square")}
                       values={track.instrument.params}
                       change={(params) =>
                         updateTrack((t) => {
@@ -1635,6 +1599,8 @@ export default function ArrangementStudio({
                         })
                       }
                     />
+                    <MotionEditor key={track.id} instrument={track.instrument}
+                      change={patch => updateTrack(t => Object.assign(t.instrument, patch))} />
                     {["sampler", "granular"].includes(
                       track.instrument.type,
                     ) && (
@@ -1934,13 +1900,25 @@ export default function ArrangementStudio({
                             onChange={(e) =>
                               updateTrack((t) => {
                                 t.automation[i].interpolation = e.target
-                                  .value as "linear" | "step";
+                                  .value as typeof lane.interpolation;
                               })
                             }
                           >
                             <option>linear</option>
                             <option>step</option>
+                            <option>smooth</option>
                           </select>
+                          <label>
+                            <input type="checkbox" checked={lane.cycleBeats !== undefined}
+                              onChange={e => updateTrack(t => {
+                                t.automation[i].cycleBeats = e.target.checked ?
+                                  Math.max(1, lane.points.at(-1)!.beat - lane.points[0].beat) : undefined;
+                              })}/>
+                            Repeat curve
+                          </label>
+                          {lane.cycleBeats !== undefined &&
+                            <NumberField label="Cycle beats" min={1/64} max={32000} step={0.25}
+                              value={lane.cycleBeats} onChange={v => updateTrack(t => { t.automation[i].cycleBeats = v; })}/>}
                           <button
                             onClick={() =>
                               updateTrack((t) => {
@@ -1954,21 +1932,19 @@ export default function ArrangementStudio({
                         <svg
                           className="arr-automation"
                           viewBox="0 0 600 100"
+                          preserveAspectRatio="none"
                           aria-label={`${lane.target} curve`}
                         >
                           <polyline
                             fill="none"
                             stroke="currentColor"
                             strokeWidth="2"
-                            points={lane.points
-                              .map((p) => {
-                                const range =
-                                  parameterRanges[
-                                    lane.target.split(".").at(-1) as Parameter
-                                  ];
-                                return `${(p.beat / draft.length) * 600},${100 - ((p.value - range[0]) / (range[1] - range[0])) * 100}`;
-                              })
-                              .join(" ")}
+                            vectorEffect="non-scaling-stroke"
+                            points={Array.from({length: 1201}, (_, j) => {
+                              const range = parameterRanges[lane.target.split(".").at(-1) as Parameter];
+                              const value = automationAt(lane, draft.length * j / 1200);
+                              return value === undefined ? "" : `${j/2},${100 - ((value-range[0])/(range[1]-range[0]))*100}`;
+                            }).join(" ")}
                           />
                         </svg>
                         {lane.points.map((p, j) => (
@@ -2005,12 +1981,14 @@ export default function ArrangementStudio({
                           </div>
                         ))}
                         <button
+                          disabled={lane.points.at(-1)!.beat >= Math.min(draft.length, lane.points[0].beat + (lane.cycleBeats ?? Infinity))}
                           onClick={() =>
                             updateTrack((t) =>
                               t.automation[i].points.push({
                                 beat: Math.min(
                                   draft.length,
-                                  lane.points.at(-1)!.beat + 4,
+                                  lane.points[0].beat + (lane.cycleBeats ?? Infinity),
+                                  lane.points.at(-1)!.beat + Math.min(4, (lane.cycleBeats ?? 8) / 2),
                                 ),
                                 value: lane.points.at(-1)!.value,
                               }),

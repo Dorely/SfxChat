@@ -14,9 +14,11 @@ import synthesis from '../../resources/skill/references/synthesis.md?raw';
 import mixing from '../../resources/skill/references/mixing.md?raw';
 import localWorkflow from '../../resources/skill/references/local-workflow.md?raw';
 import soundDesign from '../../resources/skill/references/sound-design.md?raw';
+import generative from '../../resources/skill/references/generative.md?raw';
 
 /** Canonical text: Vite and the CLI build both embed these exact installed references. */
 export const guidanceDocuments: Record<string, string> = {
+  'generative.md': generative,
   'design.md': design, 'elevenlabs-sfx.md': sfx, 'editing.md': editing,
   'workflow.md': workflow, 'elevenlabs-music.md': elevenlabs, 'gemini-lyria.md': lyria,
   'elevenlabs-voice.md': elevenVoice, 'gemini-voice.md': geminiVoice,

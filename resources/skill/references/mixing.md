@@ -20,6 +20,10 @@ Use sends for shared space and inserts for individual processing. Delay may
 reinforce rhythm or obscure later events. Reverb may imply a room or wash out
 material detail. If pumping distracts, reduce compression; if a mix becomes harsh,
 reduce competing brightness before turning down every track.
+Highpass can clear bass buildup. Bandpass isolates a moving region. Try
+chorus for stereo movement, phaser for sweeping notches, tremolo for level
+pulses, or ring and crusher for stronger changes to the spectrum. Check mono
+and compare at matched levels. See generative for beat-synced automation.
 
 Technical limits: this engine's EQ is a low-frequency blend, not a full parametric
 console. Its limiter is a sample-peak ceiling, not certified true-peak mastering.

@@ -98,16 +98,12 @@ async function run() {
     const output = input.outputs[outputIndex],
       doc = structuredClone(document);
     doc.seed = output.seed;
-    // Stop note scheduling at the requested endpoint, but process release/effect tails.
-    for (const track of doc.tracks)
-      track.clips = track.clips
-        .filter((c) => c.start < end)
-        .map((c) => ({ ...c, length: Math.min(c.length, end - c.start) }));
     const engine = new SoundEngine(
       doc,
       rate,
       input.samples,
       await createFonts(doc, rate, fontBytes),
+      end,
     );
     const file = await open(output.path, "wx"),
       float = options.encoding === "float32";

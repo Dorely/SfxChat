@@ -6,12 +6,13 @@
  * Beats are tempo-independent, so note positions survive a file that changes tempo even though
  * the model carries a single tempo.
  */
+import { playedNotes } from "../shared/performance";
 import {
   MIDI_DRUM_CHANNEL, MIDI_MAX_NOTES, MIDI_MAX_NOTES_PER_TRACK, MIDI_MAX_TRACKS, MIDI_TICKS_PER_QUARTER,
   MidiComposition, MidiNote, MidiTimeSignature, MidiTrack, clampProgram, midiCompositionProblem,
   midiDurationSeconds, midiTimeSignature, midiTrackLabel, midiVelocity
 } from '../shared/midi';
-import { valueOf, type Arrangement, type Track } from '../shared/arrangement';
+import { automationAt, valueOf, type Arrangement, type Lane, type Track } from '../shared/arrangement';
 
 const META = 0xff;
 const END_OF_TRACK = 0x2f;
@@ -64,6 +65,28 @@ const timeSignatureEvent = (timeSig: MidiTimeSignature): number[] => {
 
 const endOfTrack = (tick: number): Event => ({ tick, order: 9, bytes: [META, END_OF_TRACK, 0] });
 
+/** Include written points as well as samples between them. A cycle ends at its next first point. */
+function* controllerBeats(lane: Lane, length: number) {
+  const { cycleBeats: period, points } = lane;
+  for (let cycle = 0; ; cycle++) {
+    const offset = period ? cycle * period : 0;
+    const boundary = period ? points[0].beat + offset + period : Infinity;
+    for (let i = 0; i < points.length; i++) {
+      const start = points[i].beat + offset;
+      if (start > length) return;
+      if (start >= boundary - 1e-10) break;
+      const end = i + 1 < points.length ? points[i + 1].beat + offset : period ? boundary : start;
+      const count = lane.interpolation === "step" ? 1 : Math.max(1, Math.ceil((end - start) * 24));
+      for (let j = 0; j < count; j++) {
+        const beat = start + (end - start) * j / count;
+        if (beat > length) return;
+        yield beat;
+      }
+    }
+    if (!period || boundary > length) return;
+  }
+}
+
 /** One independent track per file avoids channel collisions for large arrangements. */
 export function writeArrangementMidi(doc: Arrangement, track: Track): Buffer {
   const tick = (beat: number) => Math.round(beat * MIDI_TICKS_PER_QUARTER);
@@ -78,11 +101,7 @@ export function writeArrangementMidi(doc: Arrangement, track: Track): Buffer {
   const programAt = (beat: number) => {
     let value = valueOf(p, 'program');
     for (const lane of track.automation.filter(l => l.target === 'instrument.program')) {
-      let i = lane.points.length - 1;
-      while (i >= 0 && lane.points[i].beat > beat) i--;
-      if (i < 0) continue;
-      const a = lane.points[i], b = lane.points[i + 1];
-      value = b && lane.interpolation === 'linear' ? a.value + (b.value - a.value) * (beat - a.beat) / (b.beat - a.beat) : a.value;
+      value = automationAt(lane, beat) ?? value;
     }
     return Math.round(value);
   };
@@ -92,35 +111,28 @@ export function writeArrangementMidi(doc: Arrangement, track: Track): Buffer {
     events.push({ tick: 0, order: 2, bytes: [0xc0 | channel, Math.round(valueOf(p, 'program'))] });
     cc(0, 11, valueOf(p, 'expression')); cc(0, 64, valueOf(p, 'pedal')); bend(0, valueOf(p, 'pitchBend'));
   }
-    for (const lane of track.automation) {
-      const control = lane.target === 'instrument.expression' ? 11 : lane.target === 'instrument.pedal' ? 64 : lane.target === 'gain' ? 7 : lane.target === 'pan' ? 10 : -1;
-      if (control < 0 && !['instrument.pitchBend', 'instrument.program', 'instrument.bank'].includes(lane.target)) continue;
-      for (let i = 0; i < lane.points.length; i++) {
-        const a = lane.points[i], b = lane.points[i + 1];
-        const steps = b && lane.interpolation === 'linear' ? Math.max(1, Math.ceil((b.beat - a.beat) * 24)) : 1;
-        for (let step = 0; step < steps; step++) { const at = b && lane.interpolation === 'linear' ? a.beat + (b.beat - a.beat) * step / steps : a.beat, v = b && lane.interpolation === 'linear' ? a.value + (b.value - a.value) * step / steps : a.value;
-          if (events.length > 500000) throw new Error('MIDI automation exceeds export event limit.');
-          if (control >= 0) cc(at, control, lane.target === 'gain' ? v * 127 : lane.target === 'pan' ? (v + 1) * 63.5 : v);
-          else if (lane.target === 'instrument.program') events.push({tick: tick(at), order: 2, bytes: [0xc0 | channel, Math.round(v)]});
-          else if (lane.target === 'instrument.bank') {
-            cc(at, 0, Math.floor(Math.round(v) / 128)); cc(at, 32, Math.round(v) % 128);
-            // Bank select takes effect only with a following program change.
-            events.push({tick: tick(at), order: 2, bytes: [0xc0 | channel, programAt(at)]});
-          }
-          else bend(at, v);
-        }
-      }
+  for (const lane of track.automation) {
+    const control = lane.target === 'instrument.expression' ? 11 : lane.target === 'instrument.pedal' ? 64 : lane.target === 'gain' ? 7 : lane.target === 'pan' ? 10 : -1;
+    if (control < 0 && !['instrument.pitchBend', 'instrument.program', 'instrument.bank'].includes(lane.target)) continue;
+    for (const at of controllerBeats(lane, doc.length)) {
+      const v = automationAt(lane, at)!;
+      if (events.length > 500000) throw new Error('MIDI automation exceeds export event limit.');
+      if (control >= 0) cc(at, control, lane.target === 'gain' ? v * 127 : lane.target === 'pan' ? (v + 1) * 63.5 : v);
+      else if (lane.target === 'instrument.program') events.push({tick: tick(at), order: 2, bytes: [0xc0 | channel, Math.round(v)]});
+      else if (lane.target === 'instrument.bank') {
+        cc(at, 0, Math.floor(Math.round(v) / 128)); cc(at, 32, Math.round(v) % 128);
+        // Bank select takes effect only with a following program change.
+        events.push({tick: tick(at), order: 2, bytes: [0xc0 | channel, programAt(at)]});
+      } else bend(at, v);
     }
-  for (const clip of track.clips) {
-    const pattern = doc.patterns.find(p => p.id === clip.patternId); if (!pattern) continue;
-    for (let at = 0; at < clip.length; at += pattern.length) {
-      for (const note of pattern.notes) { const start = at + note.start - clip.offset; if (start < 0 || start >= clip.length) continue;
-        const from = tick(clip.start + start), to = Math.max(from + 1, tick(clip.start + Math.min(clip.length, start + note.duration))), pitch = Math.max(0, Math.min(127, note.pitch + clip.transpose));
-        events.push({ tick: from, order: 4, bytes: [0x90 | channel, pitch, Math.max(1, Math.min(127, Math.round(note.velocity * clip.gain * 127)))] }, { tick: to, order: 3, bytes: [0x80 | channel, pitch, 0] });
-      }
-      if (events.length > 500000) throw new Error('Expanded MIDI track exceeds export event limit.');
-      if (!clip.repeat) break;
-    }
+  }
+  for (const note of playedNotes(doc, track)) {
+    const from = tick(note.start), to = Math.max(from + 1, tick(note.end));
+    events.push(
+      { tick: from, order: 4, bytes: [0x90 | channel, note.pitch, Math.max(1, Math.min(127, Math.round(note.velocity * 127)))] },
+      { tick: to, order: 3, bytes: [0x80 | channel, note.pitch, 0] },
+    );
+    if (events.length > 500000) throw new Error('Expanded MIDI track exceeds export event limit.');
   }
   events.sort((a, b) => a.tick - b.tick || a.order - b.order); events.push(endOfTrack(Math.max(tick(doc.length), events.at(-1)?.tick ?? 0)));
   const header = Buffer.alloc(14); header.write('MThd'); header.writeUInt32BE(6, 4); header.writeUInt16BE(1, 8); header.writeUInt16BE(2, 10); header.writeUInt16BE(MIDI_TICKS_PER_QUARTER, 12);

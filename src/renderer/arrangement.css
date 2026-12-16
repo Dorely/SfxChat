@@ -295,6 +295,73 @@
 .arr-section > input {
   width: 100%;
 }
+.arr-panel .gen-panel {
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  padding: 13px 15px;
+  margin: 12px 0;
+  border-radius: 9px;
+}
+.gen-panel[open] { border-color: var(--accent-line); }
+.gen-panel summary { font-size: 13px; }
+.gen-panel small {
+  color: var(--accent);
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.gen-panel p, .gen-caption {
+  margin: 8px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.gen-panel p.arr-error { color: var(--danger); }
+.gen-panel .arr-row { gap: 9px; margin: 12px 0; }
+.gen-panel button { max-width: 100%; overflow-wrap: anywhere; font-size: 12px; }
+.arr-studio .gen-panel button.primary-button:hover { background: var(--accent-hover); }
+.gen-panel input[type="number"] { width: 88px; }
+.gen-panel input, .gen-panel select { font-variant-numeric: tabular-nums; max-width: 100%; }
+.gen-panel label { color: var(--text-2); min-width: 0; }
+.gen-panel .gen-wide { flex: 1 1 190px; }
+.gen-wide input { font-family: var(--font-mono); }
+.gen-panel .gen-mask { letter-spacing: 0.18em; }
+.gen-grid { display: flex; flex-wrap: wrap; gap: 4px; }
+.gen-grid button { width: 28px; height: 28px; padding: 0; font-weight: 600; color: var(--accent); background: var(--accent-soft); }
+.gen-grid button[data-hit="X"] { color: var(--accent-ink); background: var(--accent); }
+.gen-grid button[data-hit="."] { color: var(--muted); background: var(--sunken); }
+.gen-grid button:hover { border-color: var(--accent); }
+.gen-sketch, .gen-curve {
+  display: block;
+  width: 100%;
+  height: 102px;
+  border-radius: 6px;
+  background: var(--sunken);
+  color: var(--accent);
+  margin-top: 12px;
+  border: 1px solid var(--line);
+}
+.gen-curve { height: 70px; color: var(--track-2); }
+.gen-spectrum {
+  display: flex;
+  background: var(--sunken);
+  overflow-x: auto;
+  padding: 9px;
+  border-radius: 6px;
+}
+.gen-spectrum > div {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 3px;
+  flex: 1 0 50px;
+  height: 100px;
+  padding-bottom: 22px;
+  position: relative;
+}
+.gen-spectrum i { background: var(--accent); width: 12px; border-radius: 2px 2px 0 0; }
+.gen-spectrum i + i { background: var(--track-2); }
+.gen-spectrum span { position: absolute; bottom: 0; color: var(--muted); font-size: 11px; }
 @container (max-width: 700px) {
   .arr-tracks { width: 130px; padding: 8px; }
   .arr-panel { padding: 12px; }

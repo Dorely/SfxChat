@@ -21,8 +21,9 @@ Do not move the noise accent unless the timing itself is the problem.
 
 For related variations, keep the defining gesture while changing one or two
 dimensions within a useful range: pitch, noise seed, texture density, or tail.
-`arrangement_render` seeds vary stochastic sources; they do not automatically vary
-deterministic notes or guarantee perceptually different results. Use targeted edits
+`arrangement_render` seeds vary stochastic sources, random motion and opted-in
+track performance. Protect accents and share a performance group for coupled
+onsets. See generative guidance. Use targeted edits
 for intentional pitch or timing variants. Avoid identical conspicuous accents in a
 frequently repeated cue. Preserve recipe revisions and seeds for reproducibility.
 

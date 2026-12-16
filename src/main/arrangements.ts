@@ -17,6 +17,8 @@ import {
   sourceIds,
   validateArrangement,
   ENGINE_VERSION,
+  LEGACY_ENGINE_VERSION,
+  materializeScore,
   arrangementLimits,
   type Arrangement,
   type ArrangementRecord,
@@ -26,6 +28,7 @@ import {
   applyEdits,
   transformPattern,
   localCatalog,
+  creativeTopics,
   type RenderInput,
 } from "../shared/arrangement-operations";
 import { WorkbenchError } from "../shared/workbench";
@@ -60,6 +63,15 @@ async function fileHash(path: string) {
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(path)) hash.update(chunk);
   return hash.digest("hex");
+}
+function scoreResult(record: ArrangementRecord, summary: boolean) {
+  if (!summary) return record;
+  return {
+    ...record, document: {
+      ...record.document,
+      patterns: record.document.patterns.map(({notes, ...pattern}) => ({...pattern, noteCount: notes.length})),
+    },
+  };
 }
 interface Preview {
   record: ArrangementRecord;
@@ -214,11 +226,15 @@ export class Arrangements {
     const { projectId, arrangementId } = a;
     switch (name) {
       case "local_catalog": {
+        if (a.topic) return { engine: ENGINE_VERSION, limits: arrangementLimits, units: localCatalog.units,
+          ...creativeTopics[a.topic as keyof typeof creativeTopics] };
         try { const {name, hash, presets} = await this.font(); return {...localCatalog, soundfont: {name, hash, presets}}; }
         catch (error) { return {...localCatalog, soundfont: {unavailable: error instanceof Error ? error.message : String(error)}}; }
       }
       case "arrangement_create":
-        return this.save(projectId, a.document, origin);
+        return scoreResult(await this.save(projectId, {
+          ...a.document, patterns: materializeScore(a.document.patterns),
+        }, origin), a.summary);
       case "arrangement_list":
         return this.db
           .prepare(
@@ -242,6 +258,17 @@ export class Arrangements {
             this.get(projectId, arrangementId, a.revision),
           ),
           doc = record.document;
+        if (a.patternId !== undefined) {
+          if (a.trackId || a.sectionId || a.summary)
+            throw new Error("Read a pattern separately from track, section or summary filters.");
+          const pattern = doc.patterns.find(p => p.id === a.patternId);
+          if (!pattern) throw new Error("Pattern not found.");
+          const offset = a.noteOffset ?? 0;
+          return { id: record.id, projectId, revision: record.revision, noteCount: pattern.notes.length, noteOffset: offset,
+            pattern: { ...pattern, notes: pattern.notes.slice(offset, offset + (a.noteLimit ?? 10000)) } };
+        }
+        if (a.noteOffset !== undefined || a.noteLimit !== undefined)
+          throw new Error("Note paging requires a patternId.");
         if (a.trackId) {
           if (!doc.tracks.some((t) => t.id === a.trackId))
             throw new Error("Track not found.");
@@ -265,28 +292,16 @@ export class Arrangements {
           );
           doc.patterns = doc.patterns.filter((p) => ids.has(p.id));
         }
-        if (a.summary)
-          return {
-            ...record,
-            document: {
-              ...doc,
-              patterns: doc.patterns.map((p) => ({
-                ...p,
-                notes: undefined,
-                noteCount: p.notes.length,
-              })),
-            },
-          };
-        return record;
+        return scoreResult(record, a.summary);
       }
       case "arrangement_edit":
-        return this.save(
+        return scoreResult(await this.save(
           projectId,
           applyEdits(this.get(projectId, arrangementId).document, a.edits),
           origin,
           arrangementId,
           a.expectedRevision,
-        );
+        ), a.summary);
       case "arrangement_restore":
         return this.save(
           projectId,
@@ -409,7 +424,7 @@ export class Arrangements {
             throw new Error(
               "Request ID already belongs to different render arguments.",
             );
-          return job;
+          return a.summary ? { ...job, record: scoreResult(job.record, true) } : job;
         }
         const record = this.get(projectId, arrangementId);
         if (record.revision !== a.expectedRevision)
@@ -432,7 +447,7 @@ export class Arrangements {
         };
         this.saveJob(job);
         if (!this.pumping) this.pumpDone = this.pump();
-        return job;
+        return a.summary ? { ...job, record: scoreResult(job.record, true) } : job;
       }
       case "arrangement_jobs":
         return this.db
@@ -449,8 +464,10 @@ export class Arrangements {
               name: record.document.name,
             };
           });
-      case "arrangement_job":
-        return this.job(projectId, a.jobId);
+      case "arrangement_job": {
+        const job = this.job(projectId, a.jobId);
+        return a.summary ? { ...job, record: scoreResult(job.record, true) } : job;
+      }
       case "arrangement_cancel": {
         const job = this.job(projectId, a.jobId);
         if (job.status === "queued")
@@ -643,7 +660,7 @@ export class Arrangements {
               outputs.push({
                 path,
                 stem,
-                seed: ((job.input.seed ?? job.record.document.seed) + variation) >>> 0,
+                seed: ((job.input.seed ?? job.record.document.seed) - 1 + variation) % 2147483647 + 1,
                 name: `${job.record.document.name}${job.input.variations > 1 ? ` · variation ${variation + 1}` : ""}${stem ? ` · ${stem}` : " · mix"}`,
               });
             }
@@ -817,8 +834,8 @@ export class Arrangements {
     }
     const limitations = [
       'One Standard MIDI File per track, all starting at beat zero, with tempo/meter changes and section markers. Notes round to 480 ticks per quarter note.',
-      'Expression, pedal, pan, volume, pitch bend, program and bank automation are exported; linear controllers are sampled at 24 points per beat. Gains above 1 are clamped. The initial drum bank selects channel 10; changing between melodic and percussion channel routing requires audio export.',
-      'Synth patches, audio clips, effects, sends, mute/solo, and non-MIDI automation require arrangement/audio export. MIDI does not preserve the rendered timbre.'
+      'Expression, pedal, pan, volume, pitch bend, program and bank automation include repeated cycles. Linear and smooth segments use at least 24 samples per beat. Gains above 1 are clamped. The initial drum bank selects channel 10. Changes between melodic and percussion routing require audio export.',
+      'Pattern notes include performance variation at the saved document seed. Synth patches, cents, touch, note motion, audio clips, effects, sends, mute/solo, and non-MIDI automation require arrangement/audio export. MIDI does not preserve the rendered timbre.'
     ];
     for (const [i, track] of record.document.tracks.entries()) {
       await writeFile(join(destination, `track-${i + 1}.mid`), writeArrangementMidi(record.document, track), { flag: 'wx' });
@@ -845,7 +862,8 @@ export class Arrangements {
       );
     if (manifest.version !== 1 || !Array.isArray(manifest.sources))
       throw new Error("Unsupported arrangement package.");
-    if (manifest.engine !== ENGINE_VERSION) throw new Error(`Package requires engine ${manifest.engine}; this app provides ${ENGINE_VERSION}. No automatic sound substitution was made.`);
+    if (manifest.engine !== ENGINE_VERSION && manifest.engine !== LEGACY_ENGINE_VERSION)
+      throw new Error(`Package requires engine ${manifest.engine}; this app provides ${ENGINE_VERSION}. No automatic sound substitution was made.`);
     let doc = validateArrangement(manifest.record?.document);
     if (doc.soundfontHash) {
       if (manifest.soundfont?.hash !== doc.soundfontHash || manifest.soundfont?.file !== 'soundfont.sf2') throw new Error('Package SoundFont dependency is missing.');

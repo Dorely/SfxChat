@@ -1,7 +1,12 @@
 import { z } from "zod";
+import { generatorSchema, generateNotes } from "./pattern-generator";
+import { performanceSchema } from "./performance";
+import { partialSchema, routeSchema, validateMotion } from "./modulation";
 
-export const ENGINE_VERSION =
+export const LEGACY_ENGINE_VERSION =
   "sfx-local-1/js-synthesizer-1.13.0/fluidsynth-2.4.6";
+export const ENGINE_VERSION =
+  "sfx-local-2/js-synthesizer-1.13.0/fluidsynth-2.4.6";
 export const arrangementLimits = {
   tracks: 64,
   patterns: 1024,
@@ -28,6 +33,10 @@ export const parameterRanges = {
   lfoDepth: [0, 1, 0],
   fmRatio: [0.1, 16, 2],
   fmIndex: [0, 20, 2],
+  fmDecay: [0, 20, 0.5],
+  pulseWidth: [0.02, 0.98, 0.5],
+  morph: [0, 1, 0],
+  position: [0, 1, 0],
   rootPitch: [0, 127, 60],
   sampleStart: [0, 600, 0],
   sampleEnd: [0, 600, 0],
@@ -51,9 +60,15 @@ export const parameterRanges = {
   mix: [0, 1, 0.25],
   size: [0.1, 1, 0.6],
   eqDb: [-24, 24, 0],
+  rate: [0.01, 20, 0.6],
+  depth: [0, 1, 0.5],
+  bits: [2, 16, 8],
+  holdFrames: [1, 128, 4],
+  carrier: [0.1, 12000, 110],
 } as const;
 export type Parameter = keyof typeof parameterRanges;
 export const instrumentParams: Record<string, Parameter[]> = {
+  additive: ["gain", "attack", "decay", "sustain", "release", "morph", "cutoff", "pitchFall", "pitchBend"],
   subtractive: [
     "gain",
     "attack",
@@ -62,6 +77,7 @@ export const instrumentParams: Record<string, Parameter[]> = {
     "release",
     "cutoff",
     "detune",
+    "pulseWidth",
     "noise",
     "lfoRate",
     "lfoDepth",
@@ -77,6 +93,7 @@ export const instrumentParams: Record<string, Parameter[]> = {
     "cutoff",
     "fmRatio",
     "fmIndex",
+    "fmDecay",
     "pitchBend",
   ],
   noise: [
@@ -127,10 +144,18 @@ export const instrumentParams: Record<string, Parameter[]> = {
     "grainSize",
     "grainDensity",
     "grainSpread",
+    "position",
   ],
   soundfont: ["gain", "program", "bank", "expression", "pedal", "pitchBend"],
 };
 export const effectParams: Record<string, Parameter[]> = {
+  highpass: ["cutoff", "resonance"],
+  bandpass: ["cutoff", "resonance"],
+  chorus: ["rate", "depth", "mix"],
+  phaser: ["rate", "depth", "feedback", "mix"],
+  crusher: ["bits", "holdFrames", "mix"],
+  ring: ["carrier", "mix"],
+  tremolo: ["rate", "depth"],
   filter: ["cutoff", "resonance"],
   eq: ["cutoff", "resonance", "eqDb"],
   saturation: ["drive"],
@@ -157,6 +182,7 @@ export const instrumentSchema = z
   .object({
     type: z.enum([
       "subtractive",
+      "additive",
       "fm",
       "sampler",
       "granular",
@@ -165,6 +191,8 @@ export const instrumentSchema = z
       "soundfont",
     ]),
     waveform: z.enum(["sine", "triangle", "saw", "square"]).default("saw"),
+    partials: z.array(partialSchema).min(1).max(24).optional(),
+    motion: z.array(routeSchema).max(12).optional(),
     params: paramsSchema,
     sampleId: z.string().uuid().optional(),
     pads: z
@@ -186,6 +214,13 @@ export const effectSchema = z
     id,
     type: z.enum([
       "filter",
+      "highpass",
+      "bandpass",
+      "chorus",
+      "phaser",
+      "crusher",
+      "ring",
+      "tremolo",
       "eq",
       "saturation",
       "compressor",
@@ -206,6 +241,8 @@ export const noteSchema = z
     start: beat,
     duration: z.number().positive().max(32000),
     velocity: z.number().min(0.001).max(1).default(0.75),
+    cents: z.number().min(-100).max(100).optional().describe("Fine tuning on pitched local instruments except SoundFont."),
+    touch: z.number().min(-1).max(1).optional().describe("Independent bipolar source for motion routes."),
   })
   .strict();
 export const patternSchema = z
@@ -214,9 +251,31 @@ export const patternSchema = z
     name,
     length: z.number().positive().max(32000),
     notes: z.array(noteSchema).max(10000),
+    generator: generatorSchema.optional(),
     intent: z.string().max(4000).default(""),
   })
   .strict();
+// Only write inputs may omit notes. Saved documents always play the materialized score.
+export const patternWriteSchema = patternSchema.extend({
+  notes: patternSchema.shape.notes.optional(),
+  length: patternSchema.shape.length.optional(),
+}).describe("Supply notes and length, or omit both to generate them from generator. Explicit notes always win.");
+export function materialize(pattern: z.infer<typeof patternWriteSchema>) {
+  if (pattern.notes !== undefined && pattern.length !== undefined)
+    return patternSchema.parse(pattern);
+  if (!pattern.generator || pattern.length !== undefined || pattern.notes !== undefined)
+    throw new Error(`Pattern ${pattern.id} needs both notes and length, or a generator without either.`);
+  return patternSchema.parse({ ...pattern, ...generateNotes(pattern.generator) });
+}
+export function materializeScore(patterns: z.infer<typeof patternWriteSchema>[]) {
+  let total = 0;
+  return patterns.map(p => {
+    const pattern = materialize(p);
+    total += pattern.notes.length;
+    if (total > arrangementLimits.notes) throw new Error("Arrangement exceeds 100,000 stored notes.");
+    return pattern;
+  });
+}
 export const clipSchema = z
   .object({
     id,
@@ -244,15 +303,40 @@ export const automationSchema = z
       .array(z.object({ beat, value: z.number() }).strict())
       .min(1)
       .max(10000),
-    interpolation: z.enum(["linear", "step"]).default("linear"),
+    interpolation: z.enum(["linear", "step", "smooth"]).default("linear"),
+    cycleBeats: z.number().min(1 / 64).max(32000).optional()
+      .describe("Repeat from the first point. Interpolate back to it over any remaining cycle time."),
   })
   .strict();
+export type Lane = z.infer<typeof automationSchema>;
+export function automationAt(lane: Lane, beat: number): number | undefined {
+  const points = lane.points, first = points[0], period = lane.cycleBeats;
+  if (beat < first.beat) return undefined;
+  if (period) {
+    const position = (beat - first.beat) / period;
+    beat = first.beat + Math.max(0, position - Math.floor(position + 1e-10)) * period;
+  }
+  let lo = 0, hi = points.length;
+  while (hi - lo > 1) {
+    const mid = (hi + lo) >>> 1;
+    if (points[mid].beat <= beat + 1e-10) lo = mid;
+    else hi = mid;
+  }
+  const a = points[lo], b = points[hi] ?? (period ? { beat: first.beat + period, value: first.value } : undefined);
+  if (!b || lane.interpolation === "step" || b.beat <= a.beat) return a.value;
+  const t = Math.max(0, Math.min(1, (beat - a.beat) / (b.beat - a.beat)));
+  const fraction = lane.interpolation === "smooth" ? (1 - Math.cos(t * Math.PI)) / 2 : t;
+  return a.value + (b.value - a.value) * fraction;
+}
 export const trackSchema = z
   .object({
     id,
     name,
     role: z.string().max(200).default(""),
     instrument: instrumentSchema,
+    fixedSeed: z.number().int().min(1).max(2147483647).optional()
+      .describe("Override the render seed on this track for performance, stochastic motion, noise and grains."),
+    performance: performanceSchema.optional(),
     clips: z.array(clipSchema).max(1024).default([]),
     effects: z.array(effectSchema).max(16).default([]),
     sends: z
@@ -405,6 +489,7 @@ export function validateArrangement(raw: unknown): Arrangement {
   const checkEffects = (effects: Effect[]) => { for (const effect of effects) { checkParams(effect.params, effectParams[effect.type]); if (effect.sidechain && effect.type !== 'compressor') throw new Error('Only compressors accept sidechain input.'); } };
   const dependencies = new Map<string, string[]>();
   for (const t of doc.tracks) {
+    validateMotion(t.instrument);
     checkParams(t.instrument.params, instrumentParams[t.instrument.type]);
     checkEffects(t.effects);
     if (new Set(t.instrument.pads.map(p => p.pitch)).size !== t.instrument.pads.length) throw new Error('Sampler pad pitches must be unique.');
@@ -424,6 +509,8 @@ export function validateArrangement(raw: unknown): Arrangement {
       throw new Error("Sidechain track not found.");
     dependencies.set(t.id, deps);
     for (const lane of t.automation) {
+      if (lane.cycleBeats && lane.points.at(-1)!.beat - lane.points[0].beat > lane.cycleBeats + 1e-9)
+        throw new Error(`All points for ${lane.target} must fit within one cycle.`);
       const parts = lane.target.split("."),
         key = parts.at(-1) as Parameter;
       if (
@@ -595,6 +682,61 @@ export const starterPatches: { name: string; instrument: Instrument }[] = [
     instrument: instrumentSchema.parse({
       type: "soundfont",
       params: { program: 48, gain: 0.5, expression: 100 },
+    }),
+  },
+  {
+    name: "Prism keys",
+    instrument: instrumentSchema.parse({
+      type: "additive",
+      params: { attack: 0.003, decay: 0.45, sustain: 0.3, release: 0.5, cutoff: 10500 },
+      partials: [
+        { ratio: 1, gain: 0.8, endGain: 0.55 }, { ratio: 2, gain: 0.13, endGain: 0.35 },
+        { ratio: 3.01, gain: 0, endGain: 0.28, decay: 0.36 }, { ratio: 5.02, gain: 0, endGain: 0.17, decay: 0.12 },
+      ],
+      motion: [
+        { source: "velocity", target: "morph", depth: 1 },
+        { source: "drift", target: "pitch", depth: 0.05, rate: 3 },
+        { source: "key", target: "pan", depth: 0.8 },
+      ],
+    }),
+  },
+  {
+    name: "Porcelain flecks",
+    instrument: instrumentSchema.parse({
+      type: "additive",
+      params: { attack: 0.001, decay: 0.45, sustain: 0, release: 0.25, cutoff: 14000 },
+      partials: [
+        { ratio: 1, gain: 0.6, decay: 0.25 }, { ratio: 2.76, gain: 0.4, decay: 0.14 },
+        { ratio: 4.52, gain: 0.28, decay: 0.06 }, { ratio: 7.18, gain: 0.12, decay: 0.03 },
+      ],
+      motion: [
+        { source: "random", target: "pitch", depth: 1.5 },
+        { source: "random", target: "pan", depth: 0.65 },
+      ],
+    }),
+  },
+  {
+    name: "Breathing pulse",
+    instrument: instrumentSchema.parse({
+      type: "subtractive", waveform: "square",
+      params: { gain: 0.14, cutoff: 900, attack: 0.03, release: 0.45 },
+      motion: [
+        { source: "sine", target: "pulseWidth", depth: 0.38, rate: 0.6 },
+        { source: "curve", target: "cutoff", depth: 3, clock: "note",
+          points: [{ at: 0, value: 0 }, { at: 0.3, value: 1 }, { at: 1, value: -0.4 }] },
+      ],
+    }),
+  },
+  {
+    name: "Ion trail",
+    instrument: instrumentSchema.parse({
+      type: "fm", params: { fmRatio: 1.505, fmIndex: 1, fmDecay: 0, sustain: 0.7, release: 0.2 },
+      motion: [
+        { source: "curve", target: "pitch", depth: 24, clock: "note",
+          points: [{ at: 0, value: -0.5, power: 2 }, { at: 0.7, value: 1 }, { at: 1, value: 0.4 }] },
+        { source: "drift", target: "fmIndex", depth: 4, rate: 12 },
+        { source: "triangle", target: "pan", depth: 0.7, clock: "note", rate: 0.5 },
+      ],
     }),
   },
 ];

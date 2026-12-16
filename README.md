@@ -28,7 +28,34 @@ a Codex login on Linux needs a running Secret Service keyring such as GNOME Keyr
 KWallet; without one, SfxChat reports secure storage as unavailable instead of storing
 secrets in plain text.
 
-## v0.2
+## Generative Studio in v0.4
+
+Give the assistant a musical idea or a sound cue to develop locally. For example,
+“Write an eight-bar question and answer. Keep the first three notes recognizable,
+turn the reply upside down and let a second voice play it more softly.” Or try
+“Make three versions of a little glass latch. Keep the click on the same frame
+and vary the pitch and spacing of the tiny chimes after it.” Local rendering
+needs no provider key or generation credits.
+
+- In **Studio → Notes**, open **Pattern generator** to write rhythms and pitch
+  sequences, preview voiced chords, strums and ratchets, then place ordinary
+  editable notes. Transform a copy to keep the original phrase.
+- In **Arrange**, set performance variation for each track. Protect accented
+  onsets, lock one layer across takes or link layers so they vary together. The pattern seed writes the
+  score. The render seed chooses a performance.
+- Design a tone from up to 24 additive partials. Use note curves, oscillators,
+  velocity, touch or seeded motion to bend pitch, change timbre, scan grains
+  and move sounds in stereo. Repeat smooth automation over any beat cycle.
+  New inserts include chorus, phaser, tremolo, ring modulation, bit crushing
+  and high-pass and band-pass filters.
+
+Agents can [write a phrase, create a reply and audition a patch](resources/skill/references/generative.md)
+with the same local operations. The in-app assistant, CLI and MCP share the
+recipe format and [revision workflow](docs/agent-workbench.md#generative-studio).
+Use **Settings → Agent integrations** to refresh installed skills after upgrading
+and reconnect running MCP clients to pick up the tool schemas.
+
+## Workspace and providers
 
 Chat occupies a resizable left sidebar once a Codex account is connected or a chat model is
 added; until then it stays hidden. The chat button at the left of the top bar hides or shows it,

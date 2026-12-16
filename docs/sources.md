@@ -1,5 +1,15 @@
 # Source provenance
 
+## Generative Studio (2026-12-16)
+
+The pattern and performance logic, additive synthesis, voice modulation, effects
+and [worked examples](../resources/skill/references/generative.md) are original
+SfxChat work. The high-pass and band-pass filters follow the normalized equations
+in the [W3C Audio EQ Cookbook](https://www.w3.org/TR/audio-eq-cookbook/).
+See [local DSP](research/local-dsp.md) for implementation choices, limitations
+and the existing synthesizer provenance. This feature adds no third-party code,
+bank, recordings or provider dependencies.
+
 ## ElevenLabs model and usage review (2026-12-02)
 
 Compared the [December changelog](https://elevenlabs.io/docs/changelog),

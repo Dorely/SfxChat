@@ -12,6 +12,13 @@ before changing only one occurrence; shared-pattern edits affect all references.
 Restore creates new history rather than erasing old revisions. Resolve conflicts
 by reading and reconciling, never overwriting a concurrent edit.
 
+Read generative guidance for pattern recipes, transformations, partials, motion,
+touch, performance and repeating curves. Use a shape edit to merge instrument
+parameters or pin a track with fixedSeed, automation for one lane, notes for
+individual events, or transform with copyId for an answer to an earlier
+phrase. Place it with a clip edit. These edits work in temporary
+previews too. Use summary:true to omit returned notes on long works.
+
 Try a change with `arrangement_preview`. Supply projectId, arrangementId,
 expectedRevision, optional arrangement_edit edits, and input with a fixed seed
 and startBeat/endBeat or sectionId. Include the tail in the 30 second budget.

@@ -33,7 +33,7 @@ const exportFields = { destination: z.string().min(1), format: z.enum(['original
 export const operationDefinitions = {
   ...arrangementOperationDefinitions,
   status: { schema: obj({}), description: 'App readiness and provider status, without secrets.' },
-  guidance: { schema: obj({ topics: z.array(z.string().min(1)).min(1).max(24).optional() }), description: 'Read shared guidance by topic filename (music-craft, arranging, synthesis, mixing, local-workflow, editing, or provider references). Omit topics for the compatible complete response. Hash always covers the complete guidance manifest.' },
+  guidance: { schema: obj({ topics: z.array(z.string().min(1)).min(1).max(24).optional() }), description: 'Read shared guidance by topic filename (generative, music-craft, arranging, synthesis, mixing, local-workflow, editing, or provider references). Omit topics for the compatible complete response. Hash always covers the complete guidance manifest.' },
   projects_list: { schema: obj({}), description: 'List workbench projects.' },
   project_create: { schema: obj({ name: projectNameSchema }), description: 'Create a project without changing the visible project.' },
   project_delete: { schema: obj(project), description: 'Permanently delete a project and its conversations, reviews and library records. Original media files remain on disk. Requires explicit user intent.' },
@@ -88,7 +88,10 @@ export type OperationName = keyof typeof operationDefinitions;
 export type OperationArgs<N extends OperationName> = z.infer<(typeof operationDefinitions)[N]['schema']>;
 export interface UiPort { send(command: Omit<UiCommand, 'id'>): Promise<unknown>; state(sessionId: string): PlaybackState }
 export function operationCatalog() {
-  return Object.entries(operationDefinitions).map(([name, value]) => ({ name, description: value.description, inputSchema: z.toJSONSchema(value.schema) }));
+  return Object.entries(operationDefinitions).map(([name, value]) => ({
+    name, description: value.description,
+    inputSchema: z.toJSONSchema(value.schema, { io: Object.hasOwn(arrangementOperationDefinitions, name) ? 'input' : 'output' }),
+  }));
 }
 export class Operations {
   private pending = new Set<Promise<unknown>>();

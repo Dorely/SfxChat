@@ -76,6 +76,12 @@ remote collaboration are outside this milestone. A local arrangement timeline,
 instruments, effects, routing and automation belong to the workstation. Every
 creative agent operation must also have a manual UI path. Playback is user-controlled.
 
+An agent should be able to specify what makes a phrase or effect recognizable
+and what can change between takes. Give it control of the written notes, their
+performance and the sound within each note. Keep these choices editable so a
+listener can ask for the same rhythm with a different timbre, a variation with
+the same attack, or a new answer to a familiar theme.
+
 Music guidance teaches general composition, arranging, synthesis and revision
 principles. Genre profiles and style conventions belong to user project briefs,
 not hardcoded skills. Local creation must be a deliberate first-class option.
