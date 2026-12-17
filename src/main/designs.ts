@@ -20,7 +20,7 @@ import type { WorkbenchService } from './service';
 import type { JobContext, Workshop } from './workshop';
 
 export type DesignCall={ [K in keyof typeof designDefinitions]:[K,z.infer<typeof designDefinitions[K]['schema']>] }[keyof typeof designDefinitions];
-function controls({seed,solo,mute,bypass,values}:Performance) { return {seed,solo,mute,bypass,values}; }
+function controls({seed,solo,mute,bypass,values,adjust,lockSeeds}:Performance) { return {seed,solo,mute,bypass,values,adjust,lockSeeds}; }
 function partOf(d:Design,part:string) {
   if(part!=='mix' && ![...d.layers,...d.groups,...d.returns].some(p=>p.id===part)) throw new Error('Unknown part '+part);
   return part;
@@ -31,7 +31,7 @@ function timing(d:Design) {
 }
 export interface RenderChoice {
   projectId:string;record:DocumentRecord<Design>;plan:Plan;options:Performance;part:string;stems:DesignRender['stems'];
-  name?:string;tags:string[];collection?:string;
+  name?:string;tags:string[];collection?:string;member?:import('../shared/families').FamilyMember;
 }
 
 export class Designs {
@@ -110,7 +110,7 @@ export class Designs {
         const asset=await this.service.media.save(floatWav(item.audio.channels,item.audio.sampleRate),'wav',{
           projectId,source:'authored',kind:'effect',name:(name+(item.id==='mix'?'':' · '+item.id)).slice(0,240),
           description:d.notes,tags:[...new Set([...d.tags,...choice.tags,...(item.id==='mix'?[]:['stem'])])],
-          collections:choice.collection?[choice.collection]:[],designRender
+          collections:choice.collection?[choice.collection]:[],designRender,familyMember:choice.member
         });
         this.service.store.insertAsset(asset);
         job.output(asset.id);

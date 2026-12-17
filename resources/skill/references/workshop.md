@@ -230,3 +230,54 @@ The `follower` and `trigger` stages use a recording reference. `pitchTrack` repo
 approximate MIDI note divided by 127, dropping weak estimates to zero.
 These are control signals. Listen to the result using the host before
 making creative decisions.
+
+## Variations and repeat use
+
+Start with `family_plan` and an inline family. Supply the saved design ID
+and first inspect its macros and layer names. Example family for the latch
+starter
+
+```json
+{
+  "name":"Door catches","design":{"id":"<saved design UUID>"},
+  "count":3,"seed":810,"base":{"lockSeeds":["tap"]},
+  "axes":[
+    {"path":"macros.size","distribution":"grid","values":[0.2,0.6]},
+    {"path":"layers.spring.pitch","mode":"add","from":-3,"to":3,"link":"spring"},
+    {"path":"layers.spring.gainDb","mode":"add","from":2,"to":-2,"link":"spring"}
+  ]
+}
+```
+
+This gives six slots. For one audition, pass the returned design and the
+chosen take's performance fields to `design_preview`. Adjustments target
+existing numeric fields after macros. Use set, add or scale. The lockSeeds array holds
+the random choices of a layer at the design seed. A grid multiplies count
+by the number of values or steps. A sweep spans the takes within each cell.
+Uniform and triangle draw randomly. A shared link couples draws or grids.
+Use varySeed false to change only the axes. Name patterns support {family},
+{index}, {seed} and {generation}.
+
+Save with `family_save`. Use `family_render` with a document reference and
+requestId. Optional indices are one-based. To replace only take 3 pass
+`"indices":[3],"generation":1`. Original files remain. Read result.takes
+for mix IDs and parts when requesting stems. Use the same generation and
+revision to reproduce a take.
+
+Run `audio_check` with assetIds and optional rules. Confirm a suspected
+duplicate by listening. Compare full-scale and mono loss flags, leading
+silence and level spread with the target. Adjustments to the design or a
+new processing chain can fix flagged sounds. Use the loudness processor on
+a batch for matched copies. Review the result by ear.
+
+For `context_preview`, send projectId, stereo true and a context such as
+`{"assetIds":["<one>","<two>"],"mode":"walk","order":"shuffle","duration":6,"intervalMs":470,"count":12,"swing":0.05}`.
+Use --media-out for host listening. Trigger times in the returned timeline
+are seconds. Try burst, accelerate, cycle, scatter, or transition for
+sustained sounds. In sequence mode set events with atMs and optional pick
+(one-based), gainDb, pitch, pan and lengthMs. Add bed as a source reference.
+Use maxVoices and steal to hear overlap cutoffs, then check simulation.peakDb,
+skipped, stolen and adjacentRepeats. Match applies a common loudness target
+inside the simulation only. The preview attenuates overload. Use
+`context_save` to remember a scenario and `context_render` for a separate
+stereo reference asset. No operation starts playback.

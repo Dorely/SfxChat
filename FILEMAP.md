@@ -7,6 +7,10 @@ is recorded in [verification](docs/verification.md).
 
 | Path | Ownership |
 | --- | --- |
+| [src/shared/families.ts](src/shared/families.ts), [context.ts](src/shared/context.ts) | Variation, technical check and listening scenario contracts. |
+| [src/main/families.ts](src/main/families.ts), [takes.ts](src/main/takes.ts) | Family planning, pinned revisions, per-slot sampling and batch renders. |
+| [src/main/quality.ts](src/main/quality.ts), [simulate.ts](src/main/simulate.ts) | Signal measurements, near-duplicate comparison and voice-limited mix simulation. |
+| [src/renderer/Families.tsx](src/renderer/Families.tsx), [AuditionSets.tsx](src/renderer/AuditionSets.tsx), [AssetSet.tsx](src/renderer/AssetSet.tsx) | Variation planning, ordered sets, technical reports, listening scenarios and review creation. |
 | [src/shared/treatment.ts](src/shared/treatment.ts) | Restoration, spectral processing, grain and spatial parameter contracts. |
 | [src/main/repair.ts](src/main/repair.ts), [transform.ts](src/main/transform.ts) | Time-domain repairs, spectral masks, noise profiles and cross-synthesis. |
 | [src/main/grains.ts](src/main/grains.ts) | Seeded grain processor and modulated granular voice. |

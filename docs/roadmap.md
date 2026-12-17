@@ -14,7 +14,8 @@ belongs to the external agent's host. Exports stay engine-neutral.
 5. Shipped in v0.9 — Layered effects with synchronization, nested recipes and macro parameters.
 6. Shipped in v0.10 — Seeded event generators, additional synthesis, materials and modulation.
 7. Shipped in v0.11 — Spectral restoration, cross-synthesis, granular controls and spatial processing.
-8. Families, contextual simulations, multi-selection reviews and delivery profiles.
+8. Families, technical checks and contextual simulations shipped in v0.12.
+   Multiple selections per cue and delivery profiles follow.
 
 ## Earlier music and editing roadmap
 

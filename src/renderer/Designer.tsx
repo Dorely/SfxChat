@@ -41,7 +41,7 @@ export default function Designer({assets,projectId,queued,active}:PanelProps & {
     }
   };
   function reset(d:Design,r?:RecordOf,options?:DesignRecord) {
-    update(d);bind(r);control(options?.performance??empty);select(d.layers[0].id);target(options?.part??'mix');
+    update(d);bind(r);control(performance.parse(options?.performance??{}));select(d.layers[0].id);target(options?.part??'mix');
     seek(0);rename('');inspect(undefined);
   }
   async function open(ref:DocRef,options?:DesignRecord) {
@@ -144,6 +144,10 @@ export default function Designer({assets,projectId,queued,active}:PanelProps & {
         <div className="wk-row">{(['solo','mute','bypass'] as const).map(action=>
           <label key={action}><input type="checkbox" disabled={selected==='master'&&action!=='bypass'} checked={values[action].includes(selected)}
             onChange={e=>control({...values,[action]:e.target.checked?[...values[action],selected]:values[action].filter(id=>id!==selected)})}/>{action} {selected}</label>)}</div>
+        {'source' in current && <label><input type="checkbox" checked={values.lockSeeds.includes(selected)}
+          onChange={e=>control({...values,lockSeeds:e.target.checked?[...values.lockSeeds,selected]:values.lockSeeds.filter(id=>id!==selected)})}/>
+          Keep {selected} at its original seed</label>}
+        {!!values.adjust.length && <details><summary>Variation adjustments · {values.adjust.length}</summary><pre>{JSON.stringify(values.adjust,null,2)}</pre></details>}
         <JsonEditor schema={performance} value={values} apply={control} label="Performance JSON"/>
         <div className="wk-row">
           <button className="primary-button" disabled={busy} onClick={()=>void run(async()=>listen(await workbench('design_preview',{...audition,part,startSeconds:start,seconds,stereo:true})))}>Prepare preview</button>

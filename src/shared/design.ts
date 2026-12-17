@@ -65,7 +65,10 @@ export type Design=z.infer<typeof designSpec>;
 export type DocRef=z.infer<typeof docRef>;
 export type Pin={id:string;revision:number};
 export const designRef=z.union([docRef,designSpec]);
-export const performanceFields={values:values.default({}),seed:seedField.optional(),
+const adjustment=mapped.pick({path:true,mode:true}).extend({value:z.number()});
+export const performanceFields={
+  adjust:z.array(adjustment).max(64).default([]),lockSeeds:z.array(key).max(128).default([]),
+  values:values.default({}),seed:seedField.optional(),
   solo:z.array(key).max(168).default([]),mute:z.array(key).max(168).default([]),bypass:z.array(key).max(169).default([])};
 export const performance=z.object(performanceFields).strict();
 export type Performance=z.infer<typeof performance>;

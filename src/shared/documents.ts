@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { projectScope } from './workshop';
 
-export const docKind = z.enum(['sample','pool','chain','design']);
+export const docKind = z.enum(['sample','pool','chain','design','family','context']);
 export type DocKind = z.infer<typeof docKind>;
 export const uuid = z.string().uuid();
 export const revision = z.number().int().positive();

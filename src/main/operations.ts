@@ -1,3 +1,4 @@
+import { Families, batchDefinitions, type BatchCall } from './families';
 import { Designs, type DesignCall } from './designs';
 import { designDefinitions } from '../shared/design';
 import { Processing, type ProcessCall } from './processing';
@@ -48,6 +49,7 @@ export const operationDefinitions = {
   ...samplingDefinitions,
   ...processDefinitions,
   ...designDefinitions,
+  ...batchDefinitions,
   ...acquisitionDefinitions,
   status: { schema: obj({}), description: 'App readiness and provider status, without secrets.' },
   guidance: { schema: obj({ topics: z.array(z.string().min(1)).min(1).max(24).optional() }), description: 'Read shared guidance by topic filename (generative, music-craft, arranging, synthesis, mixing, local-workflow, editing, or provider references). Omit topics for the compatible complete response. Hash always covers the complete guidance manifest.' },
@@ -119,6 +121,7 @@ export class Operations {
   private stopped = false;
   readonly arrangements: Arrangements;
   readonly offline = new Offline();
+  readonly families: Families;
   readonly designs: Designs;
   readonly processing: Processing;
   readonly sampling: Sampling;
@@ -131,6 +134,7 @@ export class Operations {
     this.sampling = new Sampling(service,this.workshop,this.arrangements);
     this.processing = new Processing(service,this.sampling.docs,this.workshop,this.offline);
     this.designs = new Designs(service,this.sampling.docs,this.processing,this.workshop,this.offline);
+    this.families = new Families(service,this.sampling.docs,this.designs,this.workshop,this.offline);
   }
   async close() { this.stopped = true; await Promise.allSettled([this.offline.close(), this.recordings.discard(), this.workshop.close(), ...this.pending]); await this.arrangements.close(); }
   call(name: string, raw: unknown, origin: 'user' | 'agent' = 'agent'): Promise<unknown> {
@@ -167,7 +171,7 @@ export class Operations {
     };
     if (name === 'audio_compare' && Array.isArray(input.items)) return { ...input, ...(input.background && {background:{ ...input.background, assetId:resolve(input.background.assetId) }}), items: input.items.map((i: any) => i && { ...i, assetId: resolve(i.assetId) }) };
     if (ASSET_ID_OPERATIONS.has(name)) return { ...input, id: resolve(input.id) };
-    if (name === 'set_playground' && Array.isArray(input.assetIds)) return { ...input, assetIds: input.assetIds.map(resolve) };
+    if ((name === 'set_playground' || name === 'audio_check') && Array.isArray(input.assetIds)) return { ...input, assetIds: input.assetIds.map(resolve) };
     if ((name === 'review_create' || name === 'review_update' || name === 'review_complete') && input.content && typeof input.content === 'object' && Array.isArray(input.content.cues)) {
       const cue = (c: any) => !c || typeof c !== 'object' ? c : {
         ...c,
@@ -194,6 +198,7 @@ export class Operations {
     const s = this.service, store = s.store;
     if (a.projectId) store.project(a.projectId);
     if (a.sessionId && store.conversation(a.sessionId).projectId !== a.projectId) throw new WorkbenchError('NOT_FOUND', 'Session not found in project.');
+    if (Object.hasOwn(batchDefinitions,name)) return this.families.call(origin,...[name,a] as BatchCall);
     if (Object.hasOwn(designDefinitions,name)) return this.designs.call(origin,...[name,a] as DesignCall);
     if (Object.hasOwn(processDefinitions,name)) return this.processing.call(origin,...[name,a] as ProcessCall);
     if (Object.hasOwn(samplingDefinitions, name)) return this.sampling.call(origin,...[name,a] as SamplingCall);

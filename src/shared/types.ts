@@ -13,6 +13,8 @@ export interface Conversation {
 }
 export interface Asset {
   acquisition?: import('./acquisition').Acquisition;
+  familyMember?: import('./families').FamilyMember;
+  contextRender?: import('./context').ContextRender;
   designRender?: import('./design').DesignRecord;
   processRender?: import('./processing').ProcessRecipe;
   sampleRender?: import('./documents').DocumentRecord<import('./samples').Region>;

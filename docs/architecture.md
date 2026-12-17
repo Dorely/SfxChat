@@ -116,6 +116,35 @@ layer to an aligned stem and stores a new revision with that sample replacing
 the original layer. Pre-fader sends must be converted first. Restore from
 history to recover the earlier editable source.
 
+## Sound families and listening scenarios
+
+A family pins a design revision and defines a bounded grid. Count is the
+number of takes per grid cell. One-based slot, seed and generation derive
+the take seed. Axis path or link identifies a private random stream. Changing
+a selection leaves unselected draws unchanged. A sweep traverses the count
+within a cell. Linked grid axes share a coordinate. Up to 128 takes can be
+planned. Base controls and macro values apply first, then ordered numeric
+adjustments. Seed locks preserve the original random stream of a layer and
+its grouped gesture. Explicit changes to that layer's parameters still apply.
+Each mix or stem stores both its family coordinates and exact performance.
+Rendering one slot goes through the ordinary Design worker and library writer.
+
+Technical checks use the same level and source measurements as the editor.
+They also evaluate leading and trailing silence, peaks, DC, stereo fold-down,
+loop edges and the distribution of loudness across a set. Duplicate detection
+compares file hashes. The similarity heuristic compares duration, 64-bin
+energy contours and sampled spectra. Neither metric authorizes a decision.
+
+Scenarios run a bounded 48 kHz stereo simulation of up to 512 triggers in
+30 seconds. Cycle, shuffle and random rotation are independent of timing
+and per-voice variation. Transitions sustain each sound using a saved loop
+or the whole source. At the voice limit, skip drops the incoming trigger,
+oldest retires the earliest active voice, and quietest compares instantaneous
+levels. The timeline records actual starts and ends, truncated events and
+steals. The background is mixed separately from the voice limit. Foreground
+minus background is a level difference only. A saved mix preserves the
+settings, hashes and timeline. A preview attenuates overload for listening.
+
 ## Restoration and spatial sound
 
 Process steps and Design chains share one processor catalog. Spectral editing

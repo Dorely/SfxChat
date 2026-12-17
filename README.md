@@ -28,6 +28,20 @@ on Linux needs a running Secret Service keyring such as GNOME Keyring or
 KWallet; without one, SfxChat reports secure storage as unavailable instead of storing
 secrets in plain text.
 
+## Produce a set of variations
+
+Choose a saved design in **Workshop → Families**. Add controls to vary,
+plan the takes and preview individual slots. Save the family to render all
+or part of the set. Increase Generation for fresh random choices. Lock a
+layer's seed to keep its randomness consistent.
+
+In **Audition**, load the render job or a collection. Check for level
+differences, seams, silence, mono cancellation and likely duplicates. Try
+a walk, burst, acceleration, scatter, regular cycle, transition or explicit
+sequence with a voice limit and optional background. Save the scenario or
+render the mix as a new sound. Create a review to collect listener decisions.
+The [workshop guide](resources/skill/references/workshop.md) describes the CLI.
+
 ## Generate procedural sound
 
 Under **Workshop → Design**, try **Tin marble**, **Gravel**, **Cable**,

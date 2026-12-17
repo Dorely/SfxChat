@@ -117,6 +117,14 @@ export function perform(base:Design,p:Performance) {
       });
     }
   }
+  for(const {path,mode,value} of p.adjust) {
+    mappedValue(d,path,old=>mode==='add'?old+value:mode==='scale'?old*value:value);
+  }
+  for(const id of p.lockSeeds) {
+    const layer=d.layers.find(l=>l.id===id);
+    if(!layer) throw new Error('Unknown seed lock '+id);
+    layer.seed??=layerSeed(base.seed,id);
+  }
   const solos=p.solo,onlyReturns=solos.length>0 && solos.every(id=>d.returns.some(r=>r.id===id));
   for(const strip of [...d.layers,...d.groups,...d.returns]) {
     if(p.mute.includes(strip.id)) strip.mute=true;

@@ -12,12 +12,17 @@ import { maxSamples, size, type levels } from './processing-utils';
 import type { Sound } from './wave';
 
 export type OfflineDesign = {kind:'design';plan:Plan;part:string;stems:DesignRender['stems']};
-export type OfflineTask = OfflineDesign | {kind:'process';source:SourceRef;steps:ProcessStep[];seed:number};
+export type OfflineTask = OfflineDesign |
+  {kind:'check';source:SourceRef;rules:import('../shared/families').Rules;loop?:{startFrame:number;endFrame:number}|null} |
+  {kind:'context';context:import('../shared/context').Context;loops:import('./simulate').Loops} |
+  {kind:'process';source:SourceRef;steps:ProcessStep[];seed:number};
 export interface Output {
   audio:Sound;
   levels:ReturnType<typeof levels>;
   events?: VoiceInfo[];
   stems?: {id:string;audio:Sound}[];
+  measurement?:import('./quality').Measurement;
+  simulation?:import('../shared/context').Simulation;
   before?:ReturnType<typeof levels>;
 }
 export interface Work {task:OfflineTask;bank:MediaBank}

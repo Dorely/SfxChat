@@ -1,3 +1,24 @@
+# Sound families and scenarios v0.12.0 (2026-12-17)
+
+- Typechecked and production-built on Windows and Ubuntu WSL. Verified
+  Windows CLI help. In WSL, planned and rendered a six-take grid combining
+  a macro, sweep, linked random settings and a locked layer. Rendering only
+  slot four with stems gave the same mix hash. Changing generation changed
+  the unlocked layer and preserved the locked layer's hash. Technical checks
+  flagged the duplicate mix. Inverted stereo returned −1 correlation, a
+  mono loss at the 120 dB reporting floor and a headroom warning.
+- Loaded that family in the real browser. Saw six selected slots, prepared
+  take four, loaded a CLI-saved burst and ran the checks. Browser and CLI
+  agreed on the 6.2 dB spread and ten skipped triggers for a two-voice limit.
+  CLI preview and saved scenario matched. Checked accelerating cadence,
+  simultaneous triggers, transitions and rejection of an invalid pick.
+- Host-listened to three walking treatments of the CC0 leaves. The final
+  eight 440 ms steps passed the default signal checks, with 1.1 dB spread.
+  After restart the walk preview had the same SHA-256. A background sample
+  looped at its requested 200 ms period with zero RMS difference across
+  repetitions in the PCM16 preview. Stopped WSL hosts. Physical microphone,
+  installed desktop, game engine import and provider calls were outside this pass.
+
 # Restoration and stereo v0.11.0 (2026-12-17)
 
 - Typechecked and production-built on Windows and Ubuntu WSL. Verified

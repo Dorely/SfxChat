@@ -100,7 +100,7 @@ export class Planner {
       if(cursor && src.type==='pool') for(let i=0;i<src.offset;i++) if(!cursor.draw(src.velocity)) break;
       const base=layerTime(design,layer);
       const pattern=layer.events;
-      const gestures=pattern?schedule(pattern,pattern.group?layerSeed(design.seed,pattern.group):seed,design.bpm):undefined;
+      const gestures=pattern?schedule(pattern,pattern.group?layerSeed(controls.lockSeeds.includes(layer.id)?input.seed:design.seed,pattern.group):seed,design.bpm):undefined;
       const count=gestures?.length??layer.repeat.count;
       for(let index=0;index<count;index++) {
         if(++this.events>4096) throw new Error('Use up to 4096 events including nested layers.');
