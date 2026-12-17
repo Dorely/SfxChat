@@ -66,6 +66,35 @@ read the renderer’s scoped asset, view, review and comparison tray via
 `workspace_selection`. A cursor changes when the selection changes. Reporting
 is debounced and unavailable after disconnect. Only a user can start playback.
 
+## Layered sound design
+
+The v9 document store also holds effect designs. Saving pins nested designs,
+sources, sample pools and processing presets. A prospective edit addresses
+own fields and list members by ID or index. Validate the resulting document
+as a whole and require its previous revision. Macro mappings apply in order
+before validation of the performed parameters. A distinct performance stores
+macro overrides, seed, solo, mute and bypass. Stable part IDs derive independent
+random streams. Explicit layer seeds hold a part constant across takes.
+
+Planning resolves the actual pool draws and child designs before loading
+audio. Expansion caps nesting at eight, layers at 1,024 and events at 4,096.
+The worker generates or reads each voice, applies offset and speed, fits
+duration, fades and processes the voice, then applies automation and fader.
+Start, peak, attack, end, sync and named markers locate the event on the
+project sample clock. Pre-roll comes from leadMs. Material before frame zero
+is cropped. A fixed duration pads or truncates. In automatic mode the longest
+audible route determines the length plus tailMs. Markers follow design time.
+Effects that rearrange time can change the audible correspondence to markers.
+
+Layers feed the mix directly or through one group. Sends tap before or after
+the fader to parallel returns. Only the mix passes the master strip. Stems
+remain stereo, padded or cropped to the mix length before master processing.
+An asset records the pinned design, seed, macro controls, performance switches,
+part, source hashes, sync frame and markers. Freezing renders a post-fader
+layer to an aligned stem and stores a new revision with that sample replacing
+the original layer. Pre-fader sends must be converted first. Restore from
+history to recover the earlier editable source.
+
 ## Offline processing
 
 The CLI can request one operation schema from the bridge. Reused input shapes

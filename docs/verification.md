@@ -1,3 +1,20 @@
+# Layered designs v0.9.0 (2026-12-17)
+
+- Passed Windows and Linux typecheck and production builds. Ran Windows CLI
+  help. In the WSL app, saved the latch starter via CLI and listened to its
+  short metallic click. Froze the body in v2. The pre/post 24 kHz mono
+  previews had identical SHA-256 hashes. Patched two paths for v3. A stale
+  patch returned REVISION_CONFLICT. An earlier parent still resolved v1.
+- Rendered the parent with a recorded asset, eight seeded pool events,
+  nested latch, group send and return. Received a mix and five stems.
+  The host preview contained the layered rustles and a distinct short tick.
+  In the browser loaded that design, moved pressure to 0.8 and prepared a
+  solo of eight events, then the ten-event mix. Corrected mini-button width,
+  timeline duration and pinned display names. Rebuilt and confirmed the
+  timeline and CLI both read 2.715 s and the latch showed its original title
+  at v1. Stopped both browser hosts. No native desktop, installed package,
+  live microphone or provider interaction.
+
 # Processing v0.8.0 (2026-12-17)
 
 - Passed typecheck and production build on Windows and WSL. Ran Windows

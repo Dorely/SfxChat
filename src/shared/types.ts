@@ -13,6 +13,7 @@ export interface Conversation {
 }
 export interface Asset {
   acquisition?: import('./acquisition').Acquisition;
+  designRender?: import('./design').DesignRecord;
   processRender?: import('./processing').ProcessRecipe;
   sampleRender?: import('./documents').DocumentRecord<import('./samples').Region>;
   vaultSource?: { packId: string; item: number; hash: string; lineage: Asset[] };

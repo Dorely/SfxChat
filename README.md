@@ -28,6 +28,15 @@ on Linux needs a running Secret Service keyring such as GNOME Keyring or
 KWallet; without one, SfxChat reports secure storage as unavailable instead of storing
 secrets in plain text.
 
+## Build a layered sound
+
+Open **Workshop → Design** and choose a starter. Click a layer to change its
+sound source, position, pitch or processing. Use timing markers to place an
+attack against a cue and a group to process related parts together. A macro
+can change several settings at once. Try a performance, prepare a preview,
+then save a design and render the mix or stems. The timeline shows actual
+event positions after rendering. Reopen an output to revisit its exact take.
+
 ## Process library sounds
 
 Choose **Workshop → Process** and pick an original recording or sample. Load

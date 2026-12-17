@@ -124,3 +124,43 @@ the neighbors. A reference is another source, including a pinned sample, for
 ducking, following, EQ or loudness matching, splicing or modulation. Use peak
 normalization, a limiter or a final gain for delivery headroom. A ceiling can
 prevent reaching a loudness target. Check the result before selecting it.
+
+## Layered designs
+
+Read `design_catalog` for starting points. For `design_preview`, pass
+projectId, design (inline or a saved id and revision), optional seed and
+values keyed by macro ID. Request a WAV with --media-out. Inspect levels and
+events for real positions. Use part for a post-fader layer or bus before the
+master. Solo preserves routing. Pass lists of part IDs as solo, mute or bypass.
+Use `design_inspect` with the same design and controls for dependencies,
+marker frames and planned draws.
+
+Example inline design
+
+```json
+{
+  "name":"Leaf strike", "leadMs":30,
+  "layers":[
+    {"id":"snap","role":"attack","align":"attack","source":{"type":"sample","sample":{"sampleId":"<region UUID>"}}},
+    {"id":"body","atMs":6,"source":{"type":"oscillator","hz":159,"endHz":42,"durationMs":175,"sweep":0.28}},
+    {"id":"debris","role":"tail","atMs":43,"source":{"type":"pool","pool":{"id":"<pool UUID>"}},
+      "repeat":{"count":5,"spacingMs":65},"random":{"timingMs":20,"pitch":4,"gainDb":3,"pan":0.5}}
+  ],
+  "macros":[{"id":"mass","targets":[{"path":"layers.body.pitch","from":4,"to":-12},{"path":"layers.debris.repeat.spacingMs","from":34,"to":94}]}],
+  "master":{"chain":[{"type":"limiter","ceilingDb":-2}]}
+}
+```
+
+Timing uses milliseconds relative to leadMs or a sync marker. Use atFrame
+for exact offsets. Layer pitch changes playback speed. For independent pitch
+use a pitchTime chain step. Fit crop, pad, loop, speed or stretch to durationMs.
+Per-layer seed pins the random stream. A preset runs before inline processing.
+Use sends to route to returns. Automate gain, pitch, speed, pan, filter,
+width and send level with normalized points. Use `design_save` for the
+document, then `design_render` with a requestId, design reference, take
+controls and optional stems (layers, buses, all). Check workshop_wait.
+Use `design_patch` with id, expectedRevision and changes, for example
+`[{"op":"set","path":"layers.body.gainDb","value":-4}]`. Append and remove
+also work. Use `design_freeze` with id, expectedRevision, layer and requestId
+to replace a layer with an aligned stereo stem in a new revision. Freeze
+removes target mappings to that layer. Review its sends and timing afterward.

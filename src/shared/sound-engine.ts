@@ -93,7 +93,7 @@ function blep(t: number, dt: number): number {
   }
   return 0;
 }
-function oscillator(
+export function oscillator(
   phase: number,
   increment: number,
   shape: Instrument["waveform"],

@@ -1,3 +1,5 @@
+import { Designs, type DesignCall } from './designs';
+import { designDefinitions } from '../shared/design';
 import { Processing, type ProcessCall } from './processing';
 import { processDefinitions } from '../shared/processing';
 import { Offline } from './offline';
@@ -45,6 +47,7 @@ export const operationDefinitions = {
   ...workshopDefinitions,
   ...samplingDefinitions,
   ...processDefinitions,
+  ...designDefinitions,
   ...acquisitionDefinitions,
   status: { schema: obj({}), description: 'App readiness and provider status, without secrets.' },
   guidance: { schema: obj({ topics: z.array(z.string().min(1)).min(1).max(24).optional() }), description: 'Read shared guidance by topic filename (generative, music-craft, arranging, synthesis, mixing, local-workflow, editing, or provider references). Omit topics for the compatible complete response. Hash always covers the complete guidance manifest.' },
@@ -116,6 +119,7 @@ export class Operations {
   private stopped = false;
   readonly arrangements: Arrangements;
   readonly offline = new Offline();
+  readonly designs: Designs;
   readonly processing: Processing;
   readonly sampling: Sampling;
   readonly workshop: Workshop;
@@ -126,6 +130,7 @@ export class Operations {
     this.recordings = new Recordings(service);
     this.sampling = new Sampling(service,this.workshop,this.arrangements);
     this.processing = new Processing(service,this.sampling.docs,this.workshop,this.offline);
+    this.designs = new Designs(service,this.sampling.docs,this.processing,this.workshop,this.offline);
   }
   async close() { this.stopped = true; await Promise.allSettled([this.offline.close(), this.recordings.discard(), this.workshop.close(), ...this.pending]); await this.arrangements.close(); }
   call(name: string, raw: unknown, origin: 'user' | 'agent' = 'agent'): Promise<unknown> {
@@ -189,6 +194,7 @@ export class Operations {
     const s = this.service, store = s.store;
     if (a.projectId) store.project(a.projectId);
     if (a.sessionId && store.conversation(a.sessionId).projectId !== a.projectId) throw new WorkbenchError('NOT_FOUND', 'Session not found in project.');
+    if (Object.hasOwn(designDefinitions,name)) return this.designs.call(origin,...[name,a] as DesignCall);
     if (Object.hasOwn(processDefinitions,name)) return this.processing.call(origin,...[name,a] as ProcessCall);
     if (Object.hasOwn(samplingDefinitions, name)) return this.sampling.call(origin,...[name,a] as SamplingCall);
     if (Object.hasOwn(arrangementOperationDefinitions, name)) return this.arrangements.call(name, a, origin);

@@ -41,7 +41,7 @@ function offlineAudioPlugin(): Plugin {
   return {
     name: 'sfx-offline-audio',
     buildStart() {
-      for (const file of ['src/main/offline-worker.ts','src/main/process-sound.ts','src/main/processing-utils.ts','src/main/dynamics.ts','src/main/edits.ts','src/main/color.ts','src/main/spectral.ts','src/main/dsp.ts','src/main/wave.ts',
+      for (const file of ['src/main/offline-worker.ts','src/main/design-mix.ts','src/main/voice.ts','src/main/process-sound.ts','src/main/processing-utils.ts','src/main/dynamics.ts','src/main/edits.ts','src/main/color.ts','src/main/spectral.ts','src/main/dsp.ts','src/main/wave.ts',
         'src/main/arrangement-render-worker.ts', 'src/main/wav-reader.ts', 'src/shared/sound-engine.ts', 'src/shared/soundfont-engine.ts', 'src/shared/arrangement.ts']) this.addWatchFile(resolve(file));
     },
     async writeBundle() {

@@ -7,6 +7,10 @@ is recorded in [verification](docs/verification.md).
 
 | Path | Ownership |
 | --- | --- |
+| [src/shared/design.ts](src/shared/design.ts), [design-edit.ts](src/shared/design-edit.ts), [design-templates.ts](src/shared/design-templates.ts) | Layer, bus and macro schemas, path edits, controls and starter designs. |
+| [src/main/designs.ts](src/main/designs.ts), [design-plan.ts](src/main/design-plan.ts) | Pinned dependencies, event planning, previews, stems and layer freezing. |
+| [src/main/design-mix.ts](src/main/design-mix.ts), [voice.ts](src/main/voice.ts) | Voice generation, placement, automation, routing and mixing in the offline worker. |
+| [src/renderer/Designer.tsx](src/renderer/Designer.tsx), [DesignTimeline.tsx](src/renderer/DesignTimeline.tsx), [DesignStrip.tsx](src/renderer/DesignStrip.tsx) | Manual design, timeline, routing, processing and performance. |
 | [src/shared/processing.ts](src/shared/processing.ts), [src/main/processing.ts](src/main/processing.ts) | Typed chains, starters, level comparisons and immutable batch outputs. |
 | [src/main/offline.ts](src/main/offline.ts), [offline-worker.ts](src/main/offline-worker.ts), [preview.ts](src/main/preview.ts) | Bounded material bank, cancellable offline worker and short listening copies. |
 | [src/main/process-sound.ts](src/main/process-sound.ts), [processing-utils.ts](src/main/processing-utils.ts), [edits.ts](src/main/edits.ts) | Chain execution, levels, curves, transport, channels and splicing. |

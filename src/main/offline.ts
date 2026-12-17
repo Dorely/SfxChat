@@ -1,3 +1,5 @@
+import type { Plan } from './design-plan';
+import type { DesignRender, VoiceInfo } from '../shared/design';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { ProcessStep } from '../shared/processing';
@@ -9,10 +11,13 @@ import { sourceKey, type MediaBank } from './process-sound';
 import { maxSamples, size, type levels } from './processing-utils';
 import type { Sound } from './wave';
 
-export type OfflineTask = {kind:'process';source:SourceRef;steps:ProcessStep[];seed:number};
+export type OfflineDesign = {kind:'design';plan:Plan;part:string;stems:DesignRender['stems']};
+export type OfflineTask = OfflineDesign | {kind:'process';source:SourceRef;steps:ProcessStep[];seed:number};
 export interface Output {
   audio:Sound;
   levels:ReturnType<typeof levels>;
+  events?: VoiceInfo[];
+  stems?: {id:string;audio:Sound}[];
   before?:ReturnType<typeof levels>;
 }
 export interface Work {task:OfflineTask;bank:MediaBank}

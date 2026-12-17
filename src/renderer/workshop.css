@@ -13,6 +13,9 @@
 .wk-split { display: grid; grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); align-items: start; gap: 20px; }
 .wk-stack { display: flex; flex-direction: column; gap: 16px; }
 .wk-panel { padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; color: var(--text-2); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.wk-panel .mini-button { display: inline-flex; align-items: center; justify-content: center; width: auto; max-width: 100%; height: auto; min-height: 28px; padding: 4px 10px; font: 12px/1.4 var(--font-sans); white-space: normal; overflow-wrap: break-word; color: var(--text-2); background: var(--sunken); border-color: var(--line); }
+.wk-panel .mini-button:hover { color: var(--text); border-color: var(--line-strong); }
+.wk-panel .mini-button:disabled { opacity: .45; }
 .wk-panel > :last-child { margin-bottom: 0; }
 .wk-panel :is(h2,h3) { color: var(--text); margin: 0 auto 0 0; font-size: 16px; letter-spacing: -.02em; }
 .wk-panel h2 { font-size: 18px; }
@@ -63,3 +66,17 @@
 .wk-step.bypass .wk-step-title { color: var(--muted); text-decoration: line-through; }
 .wk-substep { border-left: 2px solid var(--line-strong); padding-left: 12px; margin: 10px 0; }
 .wk-json { font: 12px/1.5 var(--font-mono); }
+
+.wk-optional { display: flex; align-items: end; gap: 3px; }
+.wk-optional > label { flex: 1; margin: 6px 0; }
+.wk-optional > button { margin-bottom: 10px; }
+.ds-timeline { background: var(--sunken); border-radius: 9px; padding: 12px; }
+.ds-lane { display: grid; grid-template-columns: minmax(76px,24%) minmax(0,1fr); align-items: center; text-align: left; gap: 6px; border: none; background: transparent; padding: 3px; width: 100%; color: var(--text-2); }
+.ds-lane > span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+.ds-track { position: relative; height: 32px; border-radius: 4px; overflow: hidden; background: repeating-linear-gradient(to right, var(--line) 0 1px,transparent 1px 10%),var(--surface); }
+.ds-track > * { display: block; position: absolute; background: var(--accent); }
+.ds-track > i { top: 5px; bottom: 5px; min-width: 2px; opacity: .42; border-radius: 4px; }
+.ds-track > b { width: 1px; top: 0; bottom: 0; background: var(--text); opacity: .6; }
+.ds-track .ds-marker { background: var(--accent); }
+.ds-lane[aria-pressed=true] i { opacity: .9; }
+.ds-timeline button[aria-pressed=true], .ds-lane:hover { color: var(--accent); background: var(--accent-soft); }
