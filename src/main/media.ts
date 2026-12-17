@@ -16,8 +16,7 @@ export class MediaLibrary {
   private decoded: { hash: string; audio: DecodedAudio } | null = null;
   /** Musical features by source hash and tempo hint, most recent last; originals are immutable. */
   private features: { hash: string; tempoHint: number | null; features: MusicFeatures }[] = [];
-  /** `root` holds immutable originals; `chatRoot` holds durable chat attachment media. */
-  constructor(readonly root: string, readonly chatRoot: string) {}
+  constructor(readonly root: string) {}
   private enqueue<T>(job: () => Promise<T>): Promise<T> {
     const pending = this.audioQueue.then(job);
     this.audioQueue = pending.catch(() => undefined);
@@ -144,14 +143,6 @@ export class MediaLibrary {
   }
   async idle() { await this.audioQueue; }
   path(asset: Pick<Asset, 'id' | 'format'>) { return join(this.root, `${asset.id}.${asset.format}`); }
-  chatAttachmentPath(id: string, format: 'png' | 'wav') { return join(this.chatRoot, `${id}.${format}`); }
-  async saveChatAttachment(id: string, bytes: Buffer, format: 'png' | 'wav'): Promise<void> {
-    await mkdir(this.chatRoot, { recursive: true });
-    const path = this.chatAttachmentPath(id, format);
-    const temp = path + '.partial';
-    await writeFile(temp, bytes, { flag: 'wx' });
-    await rename(temp, path);
-  }
   async save(bytes: Buffer, format: Asset['format'], fields: Partial<Asset> & { projectId: string }): Promise<Asset> {
     await mkdir(this.root, { recursive: true });
     const id = randomUUID();

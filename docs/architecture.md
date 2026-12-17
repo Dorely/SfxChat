@@ -2,7 +2,7 @@
 
 ## Runtime and ownership
 
-v0.4 uses Electron, React/TypeScript, electron-vite, and electron-builder with a
+v0.5 uses Electron, React/TypeScript, electron-vite, and electron-builder with a
 Windows x64 NSIS target and Linux x64 AppImage and .deb targets. Exact versions live in
 the lockfile. This document describes implementation; [verification](verification.md)
 records actual checks. [VISION](../VISION.md) remains product intent.
@@ -33,13 +33,12 @@ CMake 3.31.6 cached in the distro), then publishes the three files with
 `gh release create`. Packages are unsigned and there is no auto-update; a published
 version is never rebuilt or replaced.
 
-The main process owns persistence, media, providers, credentials, jobs, and turns.
+The main process owns persistence, media, providers, credentials, jobs, and external requests.
 React owns presentation, selection, forms, and audition controls. The sandboxed,
 isolated preload exposes fixed typed operations. Every IPC call validates arguments
 and verifies the requesting main frame. The renderer has no Node integration or
 general filesystem/shell tool. The shared operation registry owns external schemas/descriptions and delegates to
-`WorkbenchService`, `Store`, media, review playback and export owners. UI and internal
-assistant adapters use these owners too; provider transports remain behind service ports.
+`WorkbenchService`, `Store`, media, review playback and export owners. UI and CLI adapters use these owners too; provider transports remain behind service ports.
 
 `npm run dev:browser` runs the built renderer over a loopback development host,
 while the same Electron main process owns the real profile, secure storage,
@@ -62,38 +61,18 @@ requests normal app shutdown so jobs follow the existing shutdown/recovery rules
 Source changes require rebuilding and reloading; this mode does not provide HMR.
 A lost event stream stops playback and displays a disconnected-host notice.
 
-The shell is constrained to the window height. Conversation history and workspace
-content scroll inside their panels, keeping the chat composer and headers visible.
-Chat follows streamed output while the reader is at the bottom. Scrolling up pauses
-following; returning to the bottom, sending a message, or selecting a conversation
-returns to the latest content. This follow state belongs only to the renderer.
-
-The chat panel appears only when chat is configured: Codex is connected or a custom
-model is saved (custom models save only after a live test). Without either, the panel
-is hidden and the top-bar chat button opens Settings. Otherwise that button hides or
-shows the panel, and the choice is a renderer-local preference in browser storage, like
-the theme, so the desktop window and the browser development host keep separate values.
-A hidden panel stays mounted so composer drafts survive, skips context estimates, and
-returns to the latest content when shown. While it is hidden, the top bar carries a
-session switcher for selecting, creating, renaming, and deleting sessions.
-
-The fixed `chatContext` IPC operation estimates selected-conversation context in
-the main process using bundled `js-tiktoken`/`o200k_base`. It shares the turn's
-instruction builder and uses repaired persisted history or active in-memory
-history, plus streamed text and the trimmed composer draft. Display-only activity
-and errors do not inflate the count. Media parts in history are stripped before
-tokenization and replaced by documented estimates (PNG pixels/750, WAV duration ×
-32 tokens per second, flat 1000 fallback) flagged by `includesEstimatedMedia`.
-The renderer throttles updates and rejects
-stale responses. Model metadata supplies default Codex context sizes; unknown
-models show an unknown limit. The approximate meter is advisory, with encrypted
-reasoning omitted and flagged. See [evidence and limits](research/chat-context.md).
+The full-width workspace shows a project and optional job session. The CLI can
+read the renderer’s scoped asset, view, review and comparison tray via
+`workspace_selection`. A cursor changes when the selection changes. Reporting
+is debounced and unavailable after disconnect. Only a user can start playback.
 
 ## Persistence and originals
 
-SQLite uses WAL, foreign keys, transactional migrations, and FTS5 search. Schema v5
-stores conversations, messages, assets, jobs, Playground ordering, settings/wire
-history, turn state, and a tool-call ledger. Newer schema versions are rejected.
+SQLite uses WAL, foreign keys, transactional migrations, and FTS5 search. Schema v7 keeps production sessions in the existing conversations table so
+job, review and external request IDs survive the upgrade. Fresh libraries
+omit chat messages, turns and tool ledgers. Upgrades leave those legacy
+records and files in place. Explicit session or project deletion also
+cleans up linked database records. Older builds reject this version.
 
 Schema v2 adds projects: every conversation and asset carries a project_id column, and one
 setting (project-active) names the active project. A library written before projects is
@@ -133,20 +112,10 @@ unless `overwrite` is set. Playback gain never changes files.
 The `sfx-media://asset/<uuid>` protocol resolves only known assets and supports byte
 ranges. The UI never supplies arbitrary local paths for media access.
 
-Chat attachment media lives at `chat-media/<attachment-id>.<png|wav>`, written with
-the same unique-temp rename and referenced by `ChatAttachment` metadata on the tool
-activity message. The `sfx-media://chat/<message-id>/<attachment-id>` form serves
-it, resolving only attachments recorded on a message in the active project and
-supporting byte ranges. A crash between file write and message insert leaves an
-unreferenced attachment file that startup does not delete. Transcript attachments
-deliberately outlive model-context eviction: history eviction bounds what the
-model resends, while the chat record keeps every attached image and clip the user
-may want to inspect.
-
 ## Local trimming and audio evidence
 
 `WorkbenchService.analyzeAudio`, `previewTrim`, and `trimAsset` own audio editing;
-validated IPC and assistant `analyze_audio`/`trim_asset` tools use those operations.
+validated IPC and CLI `analyze_audio`/`trim_asset` tools use those operations.
 The renderer owns selection, zoom, draft fades, and exclusive audition state.
 Analysis, rendered previews, and final trims use the same decoded PCM timeline.
 There is no provider invocation for editing and no new credential requirement.
@@ -175,7 +144,7 @@ counts each channel independently, avoiding cancellation from downmixing. An `en
 summary from 5 ms RMS windows gives the loudest window and, relative to it, the first
 times within 60/40/20 dB (onset) and the times after which the level stays more than
 20/40/60 dB below (decay; null while still above at the interval end). No event
-labels, perceptual-silence claims, or hearing are inferred. The assistant is instructed
+labels, perceptual-silence claims, or hearing are inferred. The external agent is instructed
 to inspect an overview, zoom near boundaries, and ask for timing hints if semantic
 identity is needed. See the [research note](research/agentic-audio-editing.md).
 
@@ -194,8 +163,7 @@ Trims retain a half-open interval `[startFrame,endFrame)` after rounding seconds
 nearest frames. Optional linear fade lengths round to frames and cannot overlap.
 The shared renderer writes float32 WAV with a fact chunk. A preview returns its
 bytes through fixed IPC without registering an asset. Saving retains a new file,
-then atomically registers the derivative, current Playground membership, activity,
-and (for tools) durable result. Replayed tool IDs do not create another derivative.
+then atomically registers the derivative, current Playground membership, and edit metadata.
 New assets have `source: edited`, unreviewed status, parent ID, source hash, requested
 parameters, actual sample/fade frames, decoder version, and output encoding. Original
 generation records remain on the parent; the original prompt is retained for search.
@@ -315,24 +283,13 @@ what to audition.
 The seam preview (`audio_listen` with `loopSeam`, and the editor's Play seam) renders
 the last `contextSeconds` of the loop, the crossfaded wrap, and its opening exactly as
 a `trim_asset loop:true` render would play it. The UI receives float32 WAV bytes
-through fixed IPC. The assistant receives a bounded mono 16-bit clip with the seam's
+through fixed IPC. The external agent receives a bounded mono 16-bit clip with the seam's
 position. `loopSeam` cannot be combined with start/end.
 
 Sources: ITU-R BS.1770-4; D. Ellis, "Beat Tracking by Dynamic Programming" (2007);
 Krumhansl & Kessler (1982) key profiles; R. Bristow-Johnson, Audio EQ Cookbook.
 
-## Multimodal assistant context
-
-The model tool filter gates spectrogram_view on vision and audio_listen and
-arrangement_preview on audio. Unknown audio support, including Codex, is
-explicitly unverified. A known text-only target may use audio_compare for a
-human review. The service forces metadata-only results for that target and
-blocks audio attachments. The recipient fingerprint covers selection, provider,
-endpoint, transport, model slug and audio capability. Dispatch checks it again
-each round. Changing the target strips previous audio from model history.
-A failed or cancelled turn also withholds audio on subsequent requests. Local
-cards survive this removal. Tool messages distinguish preparation, eviction,
-a successful request and uncertain delivery. None establishes perception.
+## External listening media
 
 Images are rendered in the main process by self-authored code with no new
 dependencies: `png.ts` is a minimal 8-bit RGB encoder over Node's zlib, and
@@ -351,36 +308,10 @@ Single-source clips are mono fold-downs or a selected channel in 16-bit PCM WAV 
 seconds and about 3 MiB; `renderClip` fails with a suggested shorter window
 rather than exceeding the bound.
 
-Attached media enters model history as a labeled user item pushed immediately
-after the tool's `function_call_output`: a text part naming the tool call and
-asset, then the `input_image` data URL or `input_audio` WAV. The tool ledger
-stores only the lean JSON result (attachment id, dimensions/duration, mapping,
-note), never bytes. Responses and Codex transports pass the parts through
-verbatim; Chat Completions maps them to `image_url`/`input_audio` content parts;
-Anthropic maps images to base64 `image` blocks and replaces audio with an
-explicit "this provider accepts no audio input" marker, because the Messages API
-has no audio input. Persisted history keeps only the newest 8 images and 3 audio
-clips; older parts become a marker text telling the model to re-attach, bounding
-both the settings table and per-turn resend cost. The runtime instructions frame
-the three evidence channels: measurements are exact but non-semantic, the image
-is a secondary view whose pixels never set cut points, and attached audio is
-potential evidence only when actually assessed. Human decisions remain separate.
+The external agent receives media and mappings from the CLI. Interpretation
+depends on its host. The app performs no chat inference or local classification.
 
-Capability probes now test what they claim: the responses-kind audio probe sends
-a real `input_audio` part (it previously sent text only and could report false
-positives), and the Anthropic kind records `audio: false` deterministically
-instead of probing an input the Messages API does not have. Whether the hosted
-Codex backend and configured generic providers accept media parts in live traffic
-is a verification item, not an assumption.
-
-Every attachment is also recorded for the user. The tool activity message carries
-a `ChatAttachment` (id, kind, label, media type, size, interval) and the
-transcript renders it as a card — spectrogram image or playable clip with its
-label — under the activity text. Snapshots carry attachment metadata only; bytes
-stream lazily from `sfx-media://chat/...` with byte ranges, so seeking works and
-message payloads stay light.
-
-## Jobs and turns
+## Jobs
 
 Each candidate is a durable job persisted before sequential dispatch. Requests run
 without extra spending approvals or app-imposed count limits. Cancelling queued work
@@ -391,48 +322,11 @@ is retained even if cancellation races it.
 Large explicit requests are admitted in transactions of up to 128 jobs, yielding
 between transactions to keep shutdown responsive. This is not a candidate limit.
 If the app closes during preparation, only candidates already queued are retained;
-the activity message explains this before admission begins.
-
-Chat runs outside renderer lifetimes and persists streamed messages/activity.
-Runtime instructions and tool field descriptions provide sound-design guidance,
-[reviewed ElevenLabs prompting practices](knowledge/elevenlabs.md), and
-[reviewed music prompting practices](knowledge/elevenlabs-music.md). Per turn,
-`chatInstructions` appends the configured music providers with their exact IDs, the
-active choice, and each configured provider-kind block (`musicInstructions` in `assistant.ts`),
-and voiceInstructions appends both voice rosters/defaults and canonical provider references.
-The model sees provider-accurate limits and prompting advice and copies a real
-provider ID rather than one it guesses. Provider generation receives no parent audio
-or chat history; `parentId` is local lineage only. These app adapters expose no
-continuation/editing of an earlier generation. Manual
-regeneration uses an editable Generation prompt, prefilled from the original, separately
-from review feedback, and reuses requested duration rather than measured file duration.
-Canonical packaged references under `resources/skill/references` are embedded by the
-build and composed into assistant instructions. The installed skill receives the
-same text, with harness-specific instructions in its concise SKILL.md.
-
-Per turn, chatInstructions also states the current project, the current session title, and
-who set it, together with the rule that only this project's conversations and library are
-visible. The assistant keeps labels current through a rename_session tool: it names a session
-once the goal is clear, renames it when the subject materially changes, and leaves a title
-the user chose alone unless the work has moved on. A user rename records titleSource "user"
-and always wins over the automatic first-message title; creating and switching projects are
-user actions with no assistant tool.
-The generation tools wait for results so the assistant can organize returned assets.
-Their initial job IDs are recorded atomically with creation. Duplicate tool calls
-return durable results; conflicting IDs are rejected. Stopping a turn stops its wait;
-jobs have separate cancellation controls.
-
-Codex merges streamed output items with terminal output by item/call identity;
-an empty or partial terminal output never erases observed messages or calls.
-Before a new turn, older orphaned function-call outputs are paired with calls from
-the same conversation's completed tool ledger. The repaired history is persisted;
-this repair performs no tool execution or generation. Missing or inconsistent
-ledger records fail locally with a diagnostic instead of sending invalid history.
-
-On restart, running jobs become uncertain, running messages become interrupted,
-and undispatched jobs remain eligible. Interrupted tools are not re-executed.
-Closing the app aborts active work and closes the database after shutdown. There is
-no installed background service or tray process.
+the request ledger retains admitted job IDs. Provider generation receives
+complete prompts without prior audio. Parent IDs record lineage. Manual
+regeneration starts with the original prompt and requested duration.
+On restart, dispatched work becomes uncertain. Queued jobs remain eligible.
+Shutdown aborts active work without a hidden service.
 
 ## MIDI composition and SoundFont playback
 
@@ -444,10 +338,10 @@ summary helpers. `src/main/midi.ts` writes format-1 Standard MIDI Files and pars
 back to beats, rejecting malformed input, SMPTE division, format 2, and clips beyond the editor's
 bounds; duration is computed from the note timeline because `music-metadata` cannot probe an SMF.
 
-`compose_midi` is a normal operation and assistant tool that runs locally: the service writes the
+`compose_midi` is a CLI operation that runs locally: the service writes the
 SMF in process, so there is no provider, credential, or network call, while keeping the same
-durable job, request-id idempotency, playground, and tool-ledger behaviour as other generation. The
-chat model is the composer; a revision resends a whole composition with `parentId`.
+durable job, request-id idempotency, playground, behaviour as other generation. The
+external agent supplies the score; a revision resends a whole composition with `parentId`.
 
 Playback is FluidSynth rendering the clip through the bundled GeneralUser GS bank in the native
 helper (`render-midi`), cached on disk under `midi-renders/` and keyed by clip bytes, bank hash, and
@@ -479,26 +373,6 @@ clip, or an `authored` clip for a new draft; composed originals are never modifi
 
 ## Providers and credentials
 
-Codex directly adapts Lorekeeper/PixelChat OAuth PKCE and Responses SSE, with no CLI.
-The adapter owns account headers/claims, message/tool events, refresh rotation, and
-safe errors, and now sends the selected effort as `reasoning.effort` (PixelChat
-precedent). A temporary localhost 1455 callback validates state and expiry.
-Account and model access require real integration verification.
-
-Generic chat providers implement the same `ServicePorts.chat` contract through
-three adapters in `src/main/providers/generic/`: Chat Completions
-(`chat.ts`, SSE `choices` deltas), generic Responses without Codex-only headers
-(`responses.ts`), and Anthropic Messages (`anthropic.ts`, content-block SSE,
-`tool_use`/`tool_result` translation, saved per-model `maxTokens` with an 8192
-floor). `ChatRegistry` (`src/main/chat-registry.ts`) owns the provider/model
-registry in SQLite settings, combined `Provider:Model` selection with per-model
-effort lists, test-gated model saves (every listed effort must pass a lightweight
-live probe), and vision/audio capability flags that filter future
-vision/audio tools via `toolsForModel`. Stored conversation history stays
-Responses-shaped; adapters convert in memory per turn. The renderer's model and effort picker
-sits in the chat composer footer and calls the same `setActiveChat` operation; Settings → Chat
-models lists, adds, tests, and removes custom models and endpoints.
-
 `SecureStore` encrypts values with Electron `safeStorage` before atomic writes under
 the profile's `secrets/`. Windows protection is OS-backed (DPAPI). Linux requires a
 Secret Service keyring (GNOME Keyring, KWallet); Electron's `basic_text` fallback counts
@@ -510,9 +384,8 @@ HTTP status failures and uncertain transport outcomes are distinct. Production
 provider requests have a three-minute timeout.
 
 `ProviderKeys` owns one OS-encrypted key for each vendor (`elevenlabs`, `gemini`).
-All ElevenLabs effects/music/voice dispatches share its key. Gemini music/voice and
-direct chat at the official HTTPS host share its key; other generic chat hosts retain
-their own credentials. Neither renderer reads nor assistant/CLI/MCP arguments receive
+All ElevenLabs effects/music/voice dispatches share its key. Gemini music and
+voice share its key. Neither renderer nor CLI arguments receive
 stored secrets. Key entry exists only at the vendor level. Equal legacy `music-key-*`
 and direct Gemini `chat-key-*` values consolidate automatically. Different values block
 vendor readiness and retain encrypted originals until Settings explicitly selects a
@@ -539,7 +412,7 @@ automatic splitting, or retries occur. Usage/request IDs are retained when retur
 `list_voices` discovers existing account/region voices; Gemini also has 30 bundled
 standard choices. Voice design, cloning, dictionaries, dialogue, and live chat are absent.
 
-`list_voice_models` uses the same provider owner for UI, assistant, CLI, and MCP.
+`list_voice_models` uses the same provider owner for UI and CLI.
 ElevenLabs `GET /v1/models` is authenticated with the app's shared key, read with a
 4 MiB bound and 30-second deadline, and filtered to `can_do_text_to_speech:true`.
 An in-memory five-minute cache is scoped by a credential fingerprint; `refresh:true`
@@ -568,7 +441,7 @@ models are not eligible.
   `https://api.elevenlabs.io/openapi.json`. Reads are bounded to 16 MiB and 30 seconds,
   cached six hours, retried after five minutes on failure, and keep the last good list; a
   first-run failure shows the reviewed IDs labeled `source:"built-in"`. `list_audio_models`
-  serves UI, assistant, CLI and MCP. Effects accept an optional per-request `model`; music
+  serves UI and CLI. Effects accept an optional per-request `model`; music
   provider entries save `"latest"` by default and requests may pin `model` for one
   generation. Pinned IDs are checked against the catalog at admission.
 - Automatic effect/music requests resolve at dispatch. SfxChat combines schema
@@ -592,7 +465,7 @@ For compatible fine-tuned Professional Voice Clones it uses the provider's saved
 Clone Strength. The app keeps the existing local decode bounds and request deadline.
 Settings, Playground and inspector share the refreshing picker. Model switches remove
 incompatible numeric controls but leave the prepared script for deliberate editing.
-The canonical skill reference provides the fuller model-specific workflows and MCP
+The canonical skill reference provides the fuller model-specific workflows and CLI
 selection example; `generate_voice.input.model` overrides one request only.
 Reviewed defaults can still be saved before configuring credentials; newly discovered
 ElevenLabs defaults require authenticated discovery. Generation checks the live-backed
@@ -603,7 +476,7 @@ originals, playback, trimming, reviews, search, and exports. Transcript is index
 asset prompt; prepared script is stored separately. Trims preserve kind and point to
 the immutable generation parent. The inspector exposes editable voice regeneration
 controls without modifying original provenance. The same `generate_voice` and
-`list_voices` and `list_voice_models` operations serve UI, assistant, CLI, and MCP.
+`list_voices` and `list_voice_models` operations serve UI and CLI.
 
 Two adapters sit behind `ServicePorts.generateMusic`. `providers/elevenlabs-music.ts`
 posts to `/v1/music` with `output_format=auto`, maps app fields to `prompt`,
@@ -619,13 +492,12 @@ generation.
 ## Local agent interfaces
 
 `src/main/operations.ts` defines validated operations with discoverable JSON schemas,
-descriptions, and handlers. CLI and MCP call the same registry over one authenticated
+descriptions, and handlers. CLI clients call the same registry over one authenticated
 local endpoint: a Windows named pipe or a Linux Unix socket. The desktop remains the only database/provider-credential owner.
 External requests provide the project/session IDs their schemas require; project-scoped
 review open selects its project and an available conversation in the UI without playback. Ordinary external operations never consult the visible
 project. The original fixed IPC remains an adapter for dialogs and UI actions, while
 `operation` accepts only registry names and validates their argument schema in main.
-Internal assistant adapters retain durable tool ledgers and modality attachments.
 
 The bridge uses a random 256-bit bearer token. On Windows the endpoint is a random
 256-bit pipe name, and discovery (endpoint/token/PID) is DPAPI-encrypted for the current
@@ -641,17 +513,15 @@ A disconnected socket does not abort the admitted operation. Shutdown stops admi
 closes the bridge, aborts provider transport, and waits for owners before closing SQLite.
 
 The CLI bundles its own pinned Node runtime, starts the desktop if discovery is absent
-or stale, and outputs JSON envelopes with stable error codes. MCP uses the official
-SDK's stdio transport, discovered tool schemas, structured results, native PNG/WAV
-content, and a guidance resource. Installation is a separate local operation and
-requires no running desktop. The shared installer supports scoped skills and explicit
-MCP registration, all-target preflight, per-file backups, identical no-ops, and
-explicit conflict replacement. Its config writes preserve unrelated entries.
+or stale, and outputs JSON envelopes with stable error codes. The CLI can write
+preview media to an exclusive new file. Skill installation is separate from
+the running desktop. It supports scope, preflight, backups, identical no-ops
+and explicit conflict replacement. It does not edit harness configuration.
 
 Schema v3 transactionally adds `reviews`, immutable `review_history`, and
 `external_requests`. A caller generation UUID is bound to normalized input, operation,
 project and session. Each job-admission transaction also persists its job IDs to the
-request row (and the internal waiting tool if applicable). Replays return existing
+request row. Replays return existing
 IDs; changed input/scope conflicts. Failed/partial admission remains incomplete;
 startup marks unfinished admission interrupted. There is no silent second purchase.
 Music requests record the resolved provider ID, and voice requests additionally freeze
@@ -681,16 +551,7 @@ the user's), or until it is completed, and returns those revisions as events wit
 and changed cue keys, the review, a new cursor, and timedOut. Waits default to 50
 seconds and go up to 30 minutes; the bridge clears its idle socket timeout once a
 request authenticates so long waits are not cut off. `sfxchat watch-review` loops it
-into a JSON-lines stream. The in-app assistant does not get review_wait.
-
-MCP exposes scoped review resource templates with subscription notifications through
-the SDK's modern/legacy stdio routing. Reads, opens, and returned review mutations
-start deduplicated revision watches (maximum 128 per connection; oldest evicted).
-Watches use 30-second review_wait calls (any origin) over the existing private
-bridge, back off from 1 to 30 seconds on failure, never launch the desktop, and abort
-their sockets and timers when stdio closes. Notifications identify the changed URI; reads and
-waits remain authoritative across disconnects and hosts that do not surface
-notifications. Explicit reads restart evicted watches.
+into a JSON-lines stream.
 
 Reviews belong to one project and store ordered cue briefs, candidate/reference
 IDs, preview gain, decisions and notes. Legacy repeat settings are ignored when
@@ -800,20 +661,9 @@ filenames are refused before pack creation. See [agent guide](agent-workbench.md
 
 ## Diagnostics
 
-The main process writes best-effort JSONL diagnostics under the profile's `logs/`,
-rotating a 2 MB file with three archives. Records correlate conversation, assistant
-message, tool call, job, asset, and provider request IDs. Request logs describe item
-types/IDs rather than bodies or prompts. Errors include bounded, allowlisted provider
-message/code/type/parameter and HTTP status. Error-body reads have a 32 KB cap and
-a two-second total deadline. HTML error pages are not dumped into logs or chat.
-
-Provider boundaries redact the actual request credential before returning errors;
-the logger also redacts secret fields and token patterns. Full request/response
-bodies, tool arguments/results, credentials, and audio are not logged. Provider
-error messages may quote user content. Failed chat messages retain readable details
-and a diagnostic reference only after a successful log write. Logging failures never
-replace the original error. The fixed `openLogs` IPC operation opens only the
-profile's logs directory. There is no arbitrary-path or log-reading renderer API.
+The main process logs redacted operation and generation errors to rotating
+JSONL files. Each file is limited to 2 MB with three archives. Errors may quote
+submitted content. The UI can open the folder to help locate a diagnostic ID.
 
 ## Local arrangement workstation
 
@@ -821,7 +671,7 @@ Schema v6 transactionally adds project-owned arrangement documents, immutable
 revision history and recoverable render jobs. `shared/arrangement.ts` validates
 stable IDs, bounds, references and acyclic sidechains. `arrangement-operations`
 owns the catalog, edit and render schemas and bounded transformations. The existing
-operation registry dispatches UI, assistant, CLI and MCP to `main/arrangements.ts`.
+operation registry dispatches UI and CLI to `main/arrangements.ts`.
 
 Local catalog v2 offers focused pattern, synthesis and effect topics. Tool
 discovery and the catalog expose input JSON schemas so callers can omit fields
@@ -921,19 +771,12 @@ Schema v5 removes conversation ownership from reviews and merges each project's 
 Playground lists in insertion order, deduplicating asset IDs. Review content, revisions,
 completion state and immutable history remain intact; history reads omit obsolete
 session ownership. Reviews and Playground membership are shared across conversations.
-Review operations and MCP resource URIs require only project/review IDs; set_playground
-requires projectId and assetIds. Generation and chat still retain session attribution.
-
-project_delete and session_delete use the same service/store owners for UI, CLI and
-MCP. The UI requires a confirmation that names the target. Conversation deletion removes
-messages, persisted model history, tool/turn records, job history and external request records, retaining project
-assets, reviews and Playground membership. Project deletion also removes reviews/history,
-asset/search records and Playground membership in one transaction. Original and attachment
-files remain on disk; this is not a storage-reclamation operation. Active responses, jobs,
-edits or external admissions block deletion. Async imports and MIDI saves revalidate
-conversation existence before committing. Deleting the selected or last project chooses
-an existing project or creates Default; an empty active project gets a new conversation.
-Provider configuration and credentials remain app-level.
+Reviews use project and review IDs. Production needs a project, with optional
+session attribution. Without a session, job queries cover the project and
+generation replays recover the first request's stored session. Explicit deletion
+removes session job history and request records. Project deletion also removes
+project data and review history, leaving original files on disk. Active work
+blocks deletion. Async imports and MIDI saves revalidate their sessions.
 
 The regular Playground renders 24 candidates per page. New review seeds up to 128
 Playground candidates; larger lists offer New empty review for deliberate cue membership.

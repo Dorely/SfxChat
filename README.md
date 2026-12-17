@@ -3,7 +3,7 @@
 SfxChat is free to use. If it saves you time, you can [buy Dorely a coffee](https://buymeacoffee.com/dorely).
 
 A desktop workbench for Windows and Linux for creating, comparing, and organizing sound
-effects, music, and single-speaker voice with a chat assistant.
+effects, music, and single-speaker voice by hand or with external agents.
 [Public source](https://github.com/Dorely/SfxChat) · [MIT license](LICENSE) ·
 [Third-party notices](THIRD_PARTY_NOTICES.md).
 
@@ -19,7 +19,7 @@ Your library stays in place.
   from the app menu. This also puts the `sfxchat` agent command on PATH.
 - **Other Linux x64:** `chmod +x SfxChat-<version>-x86_64.AppImage` and run it. AppImages need
   FUSE 2 (for example the `libfuse2`/`libfuse2t64` package); without it, run the file with
-  `--appimage-extract-and-run`. Agent CLI/MCP integration needs the .deb, because an
+  `--appimage-extract-and-run`. Agent CLI integration needs the .deb, because an
   AppImage's paths change on every launch.
 
 Linux packages need glibc 2.38 or newer (for example Ubuntu 24.04, Debian 13, or Fedora
@@ -30,7 +30,7 @@ secrets in plain text.
 
 ## Generative Studio in v0.4
 
-Give the assistant a musical idea or a sound cue to develop locally. For example,
+Give your agent a musical idea or a sound cue to develop locally. For example,
 “Write an eight-bar question and answer. Keep the first three notes recognizable,
 turn the reply upside down and let a second voice play it more softly.” Or try
 “Make three versions of a little glass latch. Keep the click on the same frame
@@ -50,17 +50,15 @@ needs no provider key or generation credits.
   and high-pass and band-pass filters.
 
 Agents can [write a phrase, create a reply and audition a patch](resources/skill/references/generative.md)
-with the same local operations. The in-app assistant, CLI and MCP share the
+with the same local operations. The UI and CLI share the
 recipe format and [revision workflow](docs/agent-workbench.md#generative-studio).
-Use **Settings → Agent integrations** to refresh installed skills after upgrading
-and reconnect running MCP clients to pick up the tool schemas.
+Use **Settings → Agent integrations** to refresh installed skills after upgrading.
 
 ## Workspace and providers
 
-Chat occupies a resizable left sidebar once a Codex account is connected or a chat model is
-added; until then it stays hidden. The chat button at the left of the top bar hides or shows it,
-and the choice is remembered on this device. While chat is hidden, the top bar also switches,
-creates, renames, and deletes sessions. Effects Library, Music Library, Voice Library, and
+SfxChat 0.5 uses external agents through the CLI. The desktop has no chat login
+or server registration. The top bar switches, creates, renames, and deletes optional
+sessions for organizing jobs. Effects Library, Music Library, Voice Library, and
 project-wide Playground views share the right workspace. Generate sound
 effects through ElevenLabs, music through a configured music target, and voice
 through ElevenLabs or Gemini,
@@ -71,10 +69,8 @@ tags, or set in the inspector) makes looped playback and WAV export repeat from 
 use needs no provider login.
 
 Work is organized into projects. The project dropdown in the top bar switches between them,
-and each project holds its own conversations, shared reviews and Playground, plus its own effects, music, and voice libraries,
-while provider configuration and credentials stay app-level. Session titles are editable in
-place, and the assistant names each session as the scope of the work becomes clear. The chat
-composer holds the model and reasoning-effort picker; the palette button in the top bar switches
+and each project holds its own sessions, shared reviews and Playground, plus its own effects, music, and voice libraries,
+while provider configuration and credentials stay app-level. The palette button in the top bar switches
 between the Studio, Midnight, Ember, and Daylight themes (also under Settings → Appearance), and
 the choice is remembered per device.
 
@@ -82,8 +78,7 @@ Agent-created cue sheets open automatically in the Playground without starting
 audio. Agents can prepare a draft with `open:false` and open it when ready.
 
 The Playground supports Effects, Music, and Voice modes. Settings has **one API key
-per provider**, shared across ElevenLabs effects/music/voice and Gemini music/voice/
-direct Gemini chat. Model and default-voice choices are independent of credentials.
+per provider**, shared across ElevenLabs effects/music/voice and Gemini music/voice. Model and default-voice choices are independent of credentials.
 Equal legacy keys consolidate automatically; differing saved keys remain encrypted
 until you choose which to retain. No capability-specific key fields remain.
 
@@ -108,18 +103,9 @@ ElevenLabs Latest selects Sound Effects v3 and Music v2.5 as of December 2, 2026
 ElevenLabs retires Music v1 on January 31, 2027 and SFX v2 on March 1, 2027.
 Choose Latest or a current model for any saved legacy pin before its retirement date.
 
-The chat composer shows a local tiktoken estimate including the draft, instructions,
-and tool history against the selected model's default Codex context size (272,000
-tokens for the configured models). The meter is advisory; hidden reasoning and
-server accounting can differ. See [context counter evidence](docs/research/chat-context.md).
-
-The assistant uses direct Codex OAuth and Responses streaming adapted from the
-Lorekeeper and PixelChat references. There is no CLI prerequisite. Source and builds alone do not establish that a particular account can log in or use a model;
-see [verification](docs/verification.md) for actual evidence and live acceptance.
-
 The **Studio** adds editable local arrangements: sections, tempo/meter, note and
 sample clips, reusable patterns, synth/SoundFont instruments, inserts, sends and
-automation. The legacy **MIDI Studio** remains available. UI and MCP share revision-
+automation. The legacy **MIDI Studio** remains available. UI and CLI share revision-
 checked operations, background rendering, history/restore, and package export/import.
 Production WAVs use 48 kHz float32 or PCM24, with aligned stems and an explicit
 tail/loop policy. Long WAV analysis uses bounded reads. See
@@ -137,7 +123,14 @@ are available from the providers but not exposed by this app.
 
 ## Agent integration
 
-The Windows installer and the Linux .deb include `sfxchat` and `sfxchat mcp`. Agents share the desktop library
+**Upgrading from 0.4 or earlier** — remove any old SfxChat MCP entry from
+your agent's settings and refresh the CLI skill. The installer leaves your
+agent's configuration alone. Old transcripts, chat attachments and encrypted
+login data remain on disk. The app no longer displays those conversations
+or uses the chat login. Earlier versions cannot open a v7 library.
+
+
+The Windows installer and the Linux .deb include the `sfxchat` CLI. Agents share the desktop library
 and use persistent cue reviews for user audition, selections, feedback,
 and export. The desktop starts on demand; disconnecting a client leaves admitted
 jobs running. Generation request IDs prevent accidental repeat purchases.
@@ -156,15 +149,17 @@ saved with **Save review**. Save remaining edits before switching reviews or exp
 selected sounds; failed saves keep the draft available for retry.
 
 ```powershell
+sfxchat tools audio_listen
+sfxchat call audio_listen --input region.json --media-out excerpt.wav
 sfxchat guidance
 sfxchat call list_voice_models --json '{"providerId":"elevenlabs","refresh":true}'
-sfxchat skill install --scope project --project C:\work\game --target codex --target claude --mcp --dry-run
-sfxchat skill install --scope user --target codex --target claude --mcp
+sfxchat skill install --scope project --project C:\work\game --target codex --target claude --dry-run
+sfxchat skill install --scope user --target codex --target claude
 ```
 
 Settings → Agent integrations provides the same controls. Skills contain the full
 app audio-design guidance and check its version against the running app. See the
-[CLI/MCP and installation guide](docs/agent-workbench.md) and
+[CLI and installation guide](docs/agent-workbench.md) and
 [Chimera migration recipe](docs/chimera-integration.md). Actual verification and
 remaining platform/provider gaps are recorded in [verification](docs/verification.md).
 
@@ -193,7 +188,7 @@ browser receives readiness only and never stores provider keys. The development
 host binds only to loopback and refuses requests from other web origins. Import,
 export, and directory selection use app dialogs for absolute paths on the host.
 
-This mode builds once; rebuild and reload after code changes. CLI/MCP clients connect
+This mode builds once; rebuild and reload after code changes. CLI clients connect
 to the same running owner and can open reviews in the browser without autoplay.
 Playback is user-controlled; agents have no play/stop tools. Press Ctrl+C in the launching terminal to stop the host. Use `npm run dev`
 for desktop-specific checks such as native dialogs and installer integration.
@@ -225,15 +220,14 @@ and takes its place, so the renderer debugger can attach.
 
 ## Connect and create
 
-1. Open Settings and connect Codex in the system browser. The temporary callback
-   listener uses localhost port 1455; another app's login may occupy that port.
-2. Save your ElevenLabs and/or Gemini API key in the provider sections of Settings. Credentials use Windows-backed
+1. Create or select a project. Local editing and synthesis work offline.
+2. Save your ElevenLabs and/or Gemini API key in the provider sections of Settings. Credentials use OS-backed
    encryption. Settings reads expose readiness, never stored values. An empty key
    removes the saved key.
 3. Add a music target (ElevenLabs Music or Gemini Lyria) and choose its model, or
    choose voice defaults. These selections use the shared vendor key. Provider
    access and pricing depend on your account.
-4. Request sounds, music, or single-speaker speech in chat or use the Playground form. Generation runs directly
+4. Request sounds, music, or single-speaker speech through your agent or use the Playground form. Generation runs directly
    without a separate spending approval and uses your provider account's credits.
 5. Audition candidates, record feedback, and regenerate. Metadata edits preserve
    original prompts, hashes, requests, and files.
@@ -242,7 +236,7 @@ and takes its place, so the renderer debugger can attach.
 
 For manual regeneration, edit **Generation prompt** in the inspector to describe
 the complete desired sound. It starts with the original prompt; **Feedback** is
-kept separately as review notes. Use chat to turn feedback into a revised prompt.
+kept separately as review notes. Use these notes to guide the next revision.
 See the API knowledge notes — [sound effects](docs/knowledge/elevenlabs.md),
 [ElevenLabs Music](docs/knowledge/elevenlabs-music.md), and
 [Gemini Lyria](docs/knowledge/gemini-lyria.md) — for prompting guidance and documented
@@ -255,7 +249,7 @@ instrumental or target a different configured provider. Music prompts carry the 
 creative direction — genre, instrumentation, tempo, key, structure, and any lyrics — so
 a revision is a new generation with a restated direction, not an edit of the previous
 track. Lyria and ElevenLabs Music answer length, structure, and vocal questions
-differently; the assistant follows the active provider's documented behavior, and each
+differently; your agent follows the active provider's documented behavior, and each
 note above records what was verified and what remains unverified.
 
 ## Trim sounds and find loops
@@ -265,7 +259,7 @@ zoom into the selection to refine its edges, optionally add short fades, and cli
 **Play selection** to hear just that area. The button switches to **Stop selection**
 during playback. Changing the selection or fades stops the old preview; the next
 play uses the updated area. The **Spectrogram** toggle shows the same rendered
-spectrogram view that the assistant can attach in chat. **Save as new asset** creates a WAV in the library and current Playground.
+spectrogram view that an agent can request through the CLI. **Save as new asset** creates a WAV in the library and current Playground.
 The source is retained, and the new asset records its parent, exact sample-frame
 interval, fades, source hash, and decoder. Export the derivative through its inspector.
 
@@ -279,16 +273,15 @@ as brackets on the waveform. Select one, adjust the seam crossfade if needed (an
 level match, which can ramp across the whole loop or only its last seconds when the
 ending winds down), click
 **Play seam** to hear the end of the loop wrap into its start, or **Play loop** for
-the whole loop once. Then choose **Save loop as new asset**. The assistant and MCP
+the whole loop once. Then choose **Save loop as new asset**. External
 agents use the same search through `find_loop_points`. Match labels are
 measurements to help choose what to audition, not musical judgment.
 
 ### Listen together
 
-1. On a sound card open **Compare & discuss**. Add two or three sounds, or use
+1. On a sound card open **Compare & annotate**. Add two or three sounds, or use
    one as a reference. **Use selection** in the trim editor hands off a region.
-   **Ask about selection** prepares a chat draft so you can check the target and
-   the request before sending.
+   An agent can read the tray through `workspace_selection`.
 2. Choose **Compare**, set a question and adjust the excerpts. **Blind order**
    hides identities until Reveal. **Match window RMS** attenuates louder windows
    for comparison. **Try in context** repeats each sound at the same trigger
@@ -308,19 +301,17 @@ restores the saved arrangement. **Keep as take** commits the edit and stores
 the exact stereo render of that region. The quick listening copy is mono.
 
 See the [agent workflow](docs/agent-workbench.md#listening-and-revisions)
-for the same operations in CLI and MCP.
+for the same operations through the CLI.
 
-The assistant can use `analyze_audio` to examine timestamped amplitude
+Your agent can use `analyze_audio` to examine timestamped amplitude
 measurements, detect energy-based event intervals as candidate clip spots,
 estimate tempo, key, and loudness, rank loop points with `find_loop_points`, and
 probe how a candidate loop's end wraps to its start; `trim_asset` keeps a focused
 section or renders a seamless loop with a wrap crossfade. These local operations
-need no audio-provider key or paid generation. When the configured chat model
-supports image and audio input, the assistant can also attach a spectrogram view
-and a bounded listening clip of a library asset — those are observations at the
-model's fidelity, never approval. Each attachment stays visible and playable in
-the chat history for your own inspection. Give timing hints when the desired event is
-ambiguous, and audition every result yourself.
+need no audio-provider key or paid generation.
+Use `--media-out` to give a compatible external agent a listening copy or
+spectrogram. The agent's host determines its ability to hear the result.
+A text-only agent can prepare a comparison for you to audition.
 
 Editing supports MP3 and RIFF PCM/float WAV, up to 64 MiB of source bytes and
 192 MiB of decoded float samples. Unsupported WAV encodings remain available for original-file
@@ -330,26 +321,17 @@ encode. Zero fades preserve retained decoded samples; optional fades change only
 their edge samples. Preview gain does not affect saved audio. Research findings and
 source links are recorded under [docs/research](docs/research/agentic-audio-editing.md).
 
-The initial configurable chat model is `gpt-5.6-sol`, following Lorekeeper. ElevenLabs effects,
+ElevenLabs effects,
 music and voice default to the newest model each endpoint lists (older models can be
 pinned deliberately). SFX uses `mp3_44100_128`, optional 0.5–30 second duration, looping,
 and prompt influence. Account availability and output rights are provider-controlled.
-In-app chat can send short mono clips, comparison sequences and temporary
-mixes to the selected model. Unknown audio capability is marked unverified.
-A text-only model can prepare a comparison for you. A successful request
-does not establish that the model heard or judged the clip. Changing model or
-provider withholds prior audio from the next request. Local chat attachments
-remain playable.
-
 ## Data and recovery
 
 The per-user profile (`%APPDATA%/SfxChat` on Windows, `~/.config/SfxChat` on Linux) contains `library.sqlite`, `originals/`,
-`chat-media/` (the spectrogram images and listening clips the assistant attached in
-chat, kept for the transcript), and
-encrypted `secrets/`. Do not publish this directory. Uninstalling does not
+and encrypted `secrets/`. Do not publish this directory. Uninstalling does not
 intentionally delete library data. See verification for the tested installed path. What the app lists is scoped to the active project; switching projects changes the listing, not where files live.
 
-Renderer reloads leave jobs and turns running. Closing the app stops active work.
+Renderer reloads leave jobs running. Closing the app stops active work.
 On restart, undispatched jobs can run, while interrupted dispatched requests become
 uncertain and are never automatically replayed. Cancellation may occur after billing.
 Invalid returned audio is retained with a failed job. Export checks original hashes.
@@ -364,18 +346,12 @@ new installer in `release/`. Keep the existing library; do not reset its schema
 version or delete it. The displayed app version alone may not distinguish local
 builds made from different commits.
 
-Settings → **Open diagnostic logs** opens the profile's `logs` folder. Logs record chat
-requests, tool activity, generation outcomes, and errors with conversation/job IDs,
-HTTP status, provider error details, and request IDs when supplied. Failed chat
-messages include a diagnostic reference that matches the saved record. Logs rotate
+Settings → **Open diagnostic logs** opens the profile's `logs` folder. Logs record
+generation outcomes, errors, provider status and request IDs when supplied.
+Match a diagnostic reference to the saved record. Logs rotate
 at 2 MB with three archives. Credentials are redacted; request bodies, chat text,
 tool arguments/results, and audio are not routinely logged. A provider's error
 message can quote submitted content, so review diagnostics before sharing them.
-
-If a chat follow-up fails after generation, the completed sound remains available.
-Continuing the conversation reuses saved tool outcomes. Older histories affected
-by the empty-terminal-output bug restore missing calls from the durable tool ledger
-before contacting Codex; the repair does not generate audio again.
 
 ## Project references
 
@@ -387,7 +363,7 @@ before contacting Codex; the repair does not generate audio again.
 
 Reviews support **Done**, an **Archived** list, and explicit **Reopen**. Done saves
 and locks the review, then returns to the Playground, where the open reviews are
-listed; finished ones stay reachable through Archived with playback and export. CLI/MCP expose attributed
+listed; finished ones stay reachable through Archived with playback and export. CLI operations expose attributed
 completion status, completion-aware waits, and review resource notifications; see
 [agent workflow](docs/agent-workbench.md#completing-and-archiving-reviews).
 Libraries upgrade to schema v5 and cannot be opened by older builds.

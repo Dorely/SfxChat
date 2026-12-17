@@ -258,7 +258,6 @@ export function CueComparison({
   notify,
   reveal,
   revealed,
-  ask,
 }: {
   board: ReviewBoard;
   cue: ReviewCue;
@@ -271,7 +270,6 @@ export function CueComparison({
   notify(board: ReviewBoard): void;
   reveal(): void;
   revealed: boolean;
-  ask?(text: string): void;
 }) {
   const { projectId, id: reviewId } = board;
   const player = usePlayer(),
@@ -658,19 +656,6 @@ export function CueComparison({
                   }}
                 >
                   Cancel reply
-                </button>
-              )}
-              {ask && (
-                <button
-                  className="secondary-button"
-                  disabled={dirty || busy || !!note || !revealed}
-                  onClick={() =>
-                    ask(
-                      `Review the saved feedback on cue ${cue.key}, review ${reviewId} revision ${board.revision}. Listen to comparison ${cue.comparisonId} and the marked ranges if supported. Selected interval in comparison seconds: ${at} to ${end ?? 'point only'}. Saved note IDs: ${notes.map((n) => n.id).join(', ') || 'none'}. Suggest a revision. Keep the existing decisions.`,
-                    )
-                  }
-                >
-                  Send feedback to chat
                 </button>
               )}
             </div>

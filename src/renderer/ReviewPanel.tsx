@@ -67,7 +67,7 @@ function ReviewAssetSelect({ assets, value, excluded, disabled, placeholder, onC
 
 // Preserve unsaved changes when a comparison opens in another board or the listener visits Studio.
 const drafts = new Map<string,ReviewBoard>();
-export default function ReviewPanel({ snapshot, sessionId, selectedId, onSelect, onSelectAsset, player, ask }: { ask?(text:string): void; snapshot: Snapshot; sessionId: string; selectedId: string; onSelect(id: string | null): void; onSelectAsset(id: string): void; player: AuditionPlayer }) {
+export default function ReviewPanel({ snapshot, sessionId, selectedId, onSelect, onSelectAsset, player }: { snapshot: Snapshot; sessionId: string; selectedId: string; onSelect(id: string | null): void; onSelectAsset(id: string): void; player: AuditionPlayer }) {
   const boards = snapshot.reviews;
   const assetsById = useMemo(() => new Map(snapshot.assets.map(asset => [asset.id, asset])), [snapshot.assets]);
   const board = boards.find(r => r.id === selectedId);
@@ -172,7 +172,7 @@ export default function ReviewPanel({ snapshot, sessionId, selectedId, onSelect,
             const edited=current!==draft;
             replaceDraft(edited ? {...next,title:current.title,cues:current.cues} : next,edited);
           }}
-          revealed={revealed} reveal={()=>setShown(old=>({...old,[cue.comparisonId!]:true}))} ask={ask}/>
+          revealed={revealed} reveal={()=>setShown(old=>({...old,[cue.comparisonId!]:true}))}/>
         {revealed && <div className="review-cue-layout">
           <div className="review-card-grid">
             {reference && <div className="playground-slot review-reference"><div className="slot-label"><span>Current reference</span></div>

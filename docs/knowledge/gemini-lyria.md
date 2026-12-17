@@ -4,9 +4,8 @@ Reviewed against official documentation on **2026-09-21**. No generation, auditi
 or rights review was performed here. See [provenance](../sources.md) and
 [verification](../verification.md).
 
-The runtime form of this guidance is [`musicLyriaInstructions` in assistant.ts](../../src/main/assistant.ts),
-selected per turn from the active music provider. This note is the source material and
-the record of what was verified; markdown is not injected into the assistant at runtime.
+The [CLI skill reference](../../resources/skill/references/gemini-lyria.md)
+contains agent guidance. This note records the original verification.
 
 Unlike ElevenLabs sound effects, there is no upstream Google agent skill to vendor.
 This note is our own distillation of the official documentation.

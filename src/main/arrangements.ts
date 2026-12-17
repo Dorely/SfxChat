@@ -43,7 +43,7 @@ import generalUserLicense from '../../resources/soundfonts/GeneralUser-GS-LICENS
 export interface ArrangementJob {
   id: string;
   projectId: string;
-  sessionId: string;
+  sessionId?: string;
   requestId: string;
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
   progress: number;

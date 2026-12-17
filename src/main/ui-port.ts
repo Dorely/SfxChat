@@ -1,7 +1,7 @@
 import type { BrowserWindow } from 'electron';
 import { randomUUID } from 'node:crypto';
 import type { Store } from './store';
-import { WorkbenchError, type PlaybackState, type UiCommand } from '../shared/workbench';
+import { WorkbenchError, type WorkspaceSelection, type PlaybackState, type UiCommand } from '../shared/workbench';
 import type { UiPort } from './operations';
 
 export class RendererPort implements UiPort {
@@ -10,6 +10,19 @@ export class RendererPort implements UiPort {
   private playback: PlaybackState = { status: 'stopped', updatedAt: new Date().toISOString() };
   private ready = false;
   constructor(private window: () => BrowserWindow | null, private store: Store, private browser?: { available(): boolean; send(command: UiCommand): void }) {}
+  private selected?: WorkspaceSelection & { cursor: string };
+  select(selection: WorkspaceSelection) {
+    const { projectId, sessionId, assetId, reviewId, excerpts } = selection;
+    if (this.store.activeProjectId() !== projectId || this.store.conversation(sessionId).projectId !== projectId) return;
+    if (assetId) this.store.asset(assetId, projectId);
+    if (reviewId) this.store.review(reviewId, projectId);
+    for (const item of excerpts) this.store.asset(item.assetId, projectId);
+    this.selected = { ...selection, cursor: randomUUID() };
+  }
+  selection(projectId: string) {
+    if (this.ready && this.selected?.projectId === projectId && this.store.activeProjectId() === projectId) return this.selected;
+    return null;
+  }
   markReady() { this.ready = true; }
   state(sessionId: string): PlaybackState { return this.currentSession === sessionId ? this.playback : { status: 'stopped', updatedAt: this.playback.updatedAt }; }
   report(sessionId: string, state: PlaybackState) { this.currentSession = sessionId; this.playback = { ...state, updatedAt: new Date().toISOString() }; }
@@ -39,7 +52,7 @@ export class RendererPort implements UiPort {
     window.webContents.send('sfx:ui-command', { id: randomUUID(), action: 'stop', sessionId: this.currentSession, projectId: conversation.projectId });
   }
   unavailable() {
-    this.ready = false; this.playback = { status: 'stopped', updatedAt: new Date().toISOString() };
+    this.selected = undefined; this.ready = false; this.playback = { status: 'stopped', updatedAt: new Date().toISOString() };
     for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(new WorkbenchError('UI_UNAVAILABLE', 'The audition UI closed.')); }
     this.pending.clear();
   }

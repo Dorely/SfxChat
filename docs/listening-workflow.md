@@ -5,9 +5,9 @@ temporary Studio revisions, scenes and searchable listening notes.
 The [agent guide](agent-workbench.md#listening-and-revisions) describes the
 shipping interface. See [verification](verification.md) for exercised paths.
 
-The examples below explain the original decisions. In the shipped editor,
-**Ask about selection** prepares a chat draft. The model requests the named
-region if available. Notes attach to saved comparisons. Existing cues retain
+Historical design notes below include the former chat and MCP paths.
+From 0.5, use the comparison tray and `workspace_selection` through the CLI.
+Notes attach to saved comparisons. Existing cues retain
 their history, and an agent creates a fresh round when needed. Passage planning,
 diagnosis and deciding when to stop are agent guidance. Automatic similarity
 indexing is deferred.
@@ -264,11 +264,11 @@ The first implementation also addressed these three issues in the original workf
   effective limit. Chat keeps only three audio items in model history, so four
   individual calls can evict the first before the next model response.
 * [Codex dispatch](../src/main/index.ts) assumed audio support. The [generic
-  filter](../src/main/providers/generic/capabilities.ts) permits unknown
+  filter](https://github.com/Dorely/SfxChat/blob/26fa0dc1e01529c528dc5e8d210b275462eb9b92/src/main/providers/generic/capabilities.ts) permits unknown
   capability. Distinguish unavailable, unverified, delivered and actually
   assessed. If media fails, keep the jobs and board usable and omit failed
   media from subsequent requests. Never silently send audio to another model.
-* Update [assistant instructions](../src/main/assistant.ts) and the [shared
+* Update [assistant instructions](https://github.com/Dorely/SfxChat/blob/26fa0dc1e01529c528dc5e8d210b275462eb9b92/src/main/assistant.ts) and the [shared
   skill](../resources/skill/SKILL.md) to request a listening pass where
   supported. The [editing guide](../resources/skill/references/editing.md)
   previously ruled out mixing despite the local arrangement engine. Teach the

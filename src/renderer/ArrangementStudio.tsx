@@ -641,7 +641,7 @@ export default function ArrangementStudio({
           <h2>Local workstation</h2>
           <p>
             Build an editable arrangement of notes, instruments, samples, and
-            effects. Create one here or ask the assistant.
+            effects. Create one here or with your agent.
           </p>
           <label>
             Reopen arrangement package
@@ -2355,7 +2355,7 @@ export default function ArrangementStudio({
                   </select>
                   <pre className="arr-guide">
                     {help[topic] ??
-                      "Load the current guidance shared with the assistant and MCP agents."}
+                      "Load the current guidance shared with CLI agents."}
                   </pre>
                 </>
               )}

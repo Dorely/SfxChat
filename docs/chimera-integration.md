@@ -17,10 +17,10 @@ audition mechanics with SfxChat:
 | Pick/reject JSON and candidate notes | Revisioned review decisions, `review_wait` and cue/candidate feedback |
 | Hand-copied preview WAV picks | `export_review` with a complete manifest and chosen original/WAV/OGG encoding |
 
-Install project guidance (optionally MCP) in the actual repository directory:
+Install project guidance in the actual repository directory:
 
 ```powershell
-sfxchat skill install --scope project --project C:\work\card-merger --target codex --target claude --mcp --dry-run
+sfxchat skill install --scope project --project C:\work\card-merger --target codex --target claude --dry-run
 ```
 
 After reviewing the preview, repeat without `--dry-run`. Alternatively use `--scope

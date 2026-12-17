@@ -9,7 +9,6 @@ for that bounded window at the provider model's fidelity: report what seems pres
 observations, never as approval or as a claim about intervals you did not attach.
 Use a modality only when the calling model and harness can actually receive it.
 An available audio tool or a playback command alone does not establish hearing.
-The internal assistant also receives an explicit model capability note.
 Never invent content you did not measure, see, or hear. Ask the user to audition
 candidates; their ears decide, not your observations.
 
@@ -111,7 +110,7 @@ Use audio_listen with id and input containing startSeconds/endSeconds, optional
 fadeInMs/fadeOutMs and channel (mono, left or right). For a saved loop use
 savedLoop:true instead of a range. For a note use reviewId and annotationId.
 A point gets brief surrounding context. Use audio_compare for a mix note.
-In-app audio_listen takes the input fields directly alongside id.
+Use --media-out with a new local filename to write the WAV and keep the mapping in JSON.
 Read returned bounds and source/clip hashes. The 30 second cap can be shorter at
 high rates. A mono copy cannot settle stereo placement. For long music, name
 passages such as opening, transition and ending and say which you heard. For

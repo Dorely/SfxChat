@@ -1,13 +1,24 @@
 # Music and sound-tool roadmap
 
-Accepted 2026-10-27. This is planned direction, not evidence of implemented
-behavior; [architecture](architecture.md) and [verification](verification.md)
-record what exists. Each phase lands as focused commits with recorded checks.
+Updated 2026-12-17. See [architecture](architecture.md) and [verification](verification.md)
+for shipped behavior. Each milestone needs CLI and manual access to the same
+creative operations. Keep processing local and self-contained. Semantic listening
+belongs to the external agent's host. Exports stay engine-neutral.
 
-The user is not a musician, so every tool must be usable by the in-app assistant
-and MCP agents through the shared operation registry, with a manual UI path in the
-same place a user already looks. Direct game-engine integration stays out of scope;
-exports remain engine-neutral.
+## Workshop milestones
+
+1. CLI as sole agent interface, project-based operation, file media and live selection.
+2. Human-activated recording with briefs, media and soundtrack import, long sources and provenance.
+3. Multiresolution exploration, audition reels, slicing, sample pools and shared vault.
+4. Non-destructive processing, batching, dynamics, timing and pitch.
+5. Layered effects with synchronization, nested recipes and macro parameters.
+6. Seeded event generators, additional synthesis, materials and modulation.
+7. Spectral restoration, cross-synthesis, granular controls and spatial processing.
+8. Families, contextual simulations, multi-selection reviews and delivery profiles.
+
+## Earlier music and editing roadmap
+
+The following records the original October 2026 priorities. Several have shipped.
 
 ## Gap summary
 

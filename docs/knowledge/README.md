@@ -6,9 +6,8 @@ for the live endpoint evidence, discovery/control contract, and review boundarie
 
 This bundle carries forward knowledge related to using audio APIs properly. Single-speaker ElevenLabs/Gemini voice documentation was reviewed on 2026-10-02; its canonical skill references are new authored guidance, not upstream snapshots. ElevenLabs sound-effect and Music guidance and the Gemini Lyria guidance were rechecked against official sources on 2026-09-21; the older Gemini audio-input notes and the sound-effects skill snapshot remain historical handoff material. It is not a complete sound-design curriculum.
 
-Runtime guidance for the assistant lives in [assistant.ts](../../src/main/assistant.ts), which
-selects sound-effect instructions plus the configured music and voice provider blocks each turn.
-The notes below are the provenance and verification record for that text.
+Runtime guidance for external agents lives in the [CLI skill](../../resources/skill/SKILL.md)
+and its references. Archived notes may describe the retired in-app chat assistant.
 
 | Read | Purpose |
 | --- | --- |

@@ -15,9 +15,10 @@ import type { Asset } from '../shared/types';
 
 const project = { projectId: idSchema };
 const session = { ...project, sessionId: idSchema };
+const production = { ...project, sessionId: idSchema.optional() };
 const board = { ...project, reviewId: idSchema };
 const wait = { timeoutMs: z.number().int().min(0).max(30000).default(10000) };
-const generation = { ...session, requestId: z.string().uuid().describe('Keep this ID to recover the same request without purchasing another batch.') };
+const generation = { ...production, requestId: z.string().uuid().describe('Keep this ID to recover the same request without purchasing another batch.') };
 const obj = <T extends z.ZodRawShape>(shape: T) => z.object(shape).strict();
 const assetId = idSchema.describe('Asset ID. A unique ID prefix of at least 8 characters or an exact asset name also resolves.');
 const importEntry = z.union([z.string().min(1), z.object({ path: z.string().min(1), name: z.string().trim().min(1).max(200).optional(), tags: z.array(z.string().trim().min(1)).max(64).optional(), description: z.string().max(10000).optional() }).strict()]);
@@ -26,7 +27,7 @@ const ASSET_ID_OPERATIONS = new Set(['inspect_asset', 'update_asset', 'analyze_a
 /** Appended to validation errors on these top-level fields, which callers most often get wrong. */
 const FIELD_HINTS: Record<string, string> = {
   requestId: 'generate a new random UUID (for example crypto.randomUUID()) for each new request; reuse an earlier requestId only to recover that same request',
-  sessionId: 'this operation records session attribution; pass a session ID from sessions_list, or create one with session_create',
+  sessionId: 'omit for production or pass a session ID from sessions_list',
   projectId: 'pass a project ID from projects_list'
 };
 const exportFields = { destination: z.string().min(1), format: z.enum(['original', 'wav', 'ogg']).default('original'), oggQuality: z.number().finite().min(0).max(10).default(5).describe('Ogg Vorbis VBR quality on the usual 0-10 scale (oggenc -q); default 5, higher is larger and more transparent. Ignored for other formats.') };
@@ -34,10 +35,14 @@ export const operationDefinitions = {
   ...arrangementOperationDefinitions,
   status: { schema: obj({}), description: 'App readiness and provider status, without secrets.' },
   guidance: { schema: obj({ topics: z.array(z.string().min(1)).min(1).max(24).optional() }), description: 'Read shared guidance by topic filename (generative, music-craft, arranging, synthesis, mixing, local-workflow, editing, or provider references). Omit topics for the compatible complete response. Hash always covers the complete guidance manifest.' },
+  workspace_selection: {
+    schema: obj({ ...project, after: idSchema.optional(), wait: z.number().int().min(0).max(1800).default(0) }),
+    description: 'Read the visible project’s current view, asset, review and comparison tray excerpts. Optionally wait in seconds for a new cursor after the previous one. A hidden project returns no selection.'
+  },
   projects_list: { schema: obj({}), description: 'List workbench projects.' },
   project_create: { schema: obj({ name: projectNameSchema }), description: 'Create a project without changing the visible project.' },
-  project_delete: { schema: obj(project), description: 'Permanently delete a project and its conversations, reviews and library records. Original media files remain on disk. Requires explicit user intent.' },
-  session_delete: { schema: obj(session), description: 'Permanently delete a conversation and its messages/job history. Project audio, reviews and Playground remain. Requires explicit user intent.' },
+  project_delete: { schema: obj(project), description: 'Permanently delete a project and its sessions, reviews and library records. Original media files remain on disk. Requires explicit user intent.' },
+  session_delete: { schema: obj(session), description: 'Permanently delete a session and its job history. Project audio, reviews and Playground remain. Requires explicit user intent.' },
   project_get: { schema: obj(project), description: 'Inspect a project.' },
   project_rename: { schema: obj({ ...project, name: projectNameSchema }), description: 'Rename a project.' },
   sessions_list: { schema: obj(project), description: 'List sessions in an explicit project.' },
@@ -51,9 +56,9 @@ export const operationDefinitions = {
   list_voices: { schema: voiceListSchema, description: 'Discover provider voice IDs, descriptions and language/accent labels. Read successive pages with the same filters. Uses the shared saved key, without synthesis.' },
   list_voice_models: { schema: voiceModelListSchema, description: 'Query available TTS models before choosing input.model in generate_voice. ElevenLabs uses its saved key and live /v1/models (five-minute cache; refresh:true bypasses it); Gemini returns a labeled built-in catalog. Returns exact IDs, selectable status, model-specific prompting notes, controls, limits, languages, access flags and saved defaults. Generic guidance means plain text only. Realtime-only models are unavailable in this workbench. latestModel is what "latest" resolves to; defaultFollowsLatest reports whether the saved default tracks it. Discovery makes no purchase and does not change defaults.' },
   list_audio_models: { schema: audioModelListSchema, description: 'List ElevenLabs sound-effect (kind "effect") or music (kind "music") model IDs from the official public API schema (six-hour cache; refresh:true bypasses it), with reviewed notes, deprecation and availability for the saved key. latestModel is the newest eligible ID, or null when none is available. Pin an older ID only when the user deliberately chooses it. source "built-in" means discovery failed and reviewed IDs are shown. No purchase.' },
-  inspect_jobs: { schema: obj(session), description: 'Inspect this session’s jobs and resulting asset IDs.' },
-  jobs_wait: { schema: obj({ ...session, jobIds: z.array(idSchema).min(1), ...wait }), description: 'Bounded wait for specified jobs; timeout does not cancel generation.' },
-  cancel_job: { schema: obj({ ...session, id: idSchema }), description: 'Cancel queued work or stop a running request with uncertain provider outcome.' },
+  inspect_jobs: { schema: obj(production), description: 'Inspect project jobs (optionally filter by session) and resulting asset IDs.' },
+  jobs_wait: { schema: obj({ ...production, jobIds: z.array(idSchema).min(1), ...wait }), description: 'Bounded wait for specified jobs; timeout does not cancel generation.' },
+  cancel_job: { schema: obj({ ...production, id: idSchema }), description: 'Cancel queued work or stop a running request with uncertain provider outcome.' },
   search_assets: { schema: obj({ ...project, query: z.string().max(1000).default(''), kind: assetKindSchema.optional(),
     minSeconds:z.number().min(0).optional(), maxSeconds:z.number().min(0).optional(), parentId:idSchema.optional(),
     role:z.string().max(100).optional(), review:z.enum(['accepted','rejected','unreviewed']).optional(), tags:z.array(z.string()).max(50).optional(),
@@ -61,14 +66,14 @@ export const operationDefinitions = {
     observationsOnly:z.boolean().optional(), origin:z.enum(['agent','user']).optional()
   }), description: 'Search assets and attributed listening notes. Use compact:true for a page of IDs, names, duration, render family and playable moments. Filter by origin, kind, duration, parent, role (mix, stem ID, track role or tag), review and tags. Full records remain available via inspect_asset.' },
   inspect_asset: { schema: obj({ ...project, id: assetId }), description: 'Read immutable provenance and current asset metadata, plus filePath: the stored original file. Read it, never modify, move or delete it; use export_asset for copies.' },
-  update_asset: { schema: obj({ ...session, id: assetId, patch: patchSchema }), description: 'Name, tag, organize, and review an asset, or set its loopPoint (where it repeats when looped, e.g. the in-game loop offset of an imported track), without changing its bytes.' },
-  import_audio: { schema: obj({ ...session, paths: z.array(importEntry).min(1).max(128), kind: assetKindSchema.default('effect') }), description: 'Import WAV, MP3, Ogg Vorbis, or MIDI files into this project/session. Each entry is an absolute path, or { path, name, tags, description } to name and tag the asset on import; without a name the file\'s own title tag is used, then the filename. A WAV smpl loop or Ogg LOOPSTART/LOOPLENGTH tags become the asset loopPoint.' },
+  update_asset: { schema: obj({ ...production, id: assetId, patch: patchSchema }), description: 'Name, tag, organize, and review an asset, or set its loopPoint (where it repeats when looped, e.g. the in-game loop offset of an imported track), without changing its bytes.' },
+  import_audio: { schema: obj({ ...production, paths: z.array(importEntry).min(1).max(128), kind: assetKindSchema.default('effect') }), description: 'Import WAV, MP3, Ogg Vorbis, or MIDI files into this project/session. Each entry is an absolute path, or { path, name, tags, description } to name and tag the asset on import; without a name the file\'s own title tag is used, then the filename. A WAV smpl loop or Ogg LOOPSTART/LOOPLENGTH tags become the asset loopPoint.' },
   set_playground: { schema: obj({ ...project, assetIds: z.array(assetId) }), description: 'Arrange the project’s shared comparison board.' },
   analyze_audio: { schema: obj({ ...project, id: assetId, input: analysisSchema.default({}) }), description: 'Measure exact sample-frame amplitude, events and seam data; musical:true adds tempo, beat/bar grid, key and LUFS estimates. Not semantic listening.' },
   find_loop_points: { schema: obj({ ...project, id: assetId, input: loopSearchSchema.default({}) }), description: 'Rank loop-point candidates for music (whole bars on the beat grid, optional intro) or ambience/texture, refined to exact frames with seam metrics and a recommended crossfade. Heuristic ranking; audition with audio_listen loopSeam, save with trim_asset loop:true.' },
-  trim_asset: { schema: obj({ ...session, id: assetId, input: trimSchema }), description: 'Save a trim or loop derivative with exact lineage; original unchanged.' },
+  trim_asset: { schema: obj({ ...production, id: assetId, input: trimSchema }), description: 'Save a trim or loop derivative with exact lineage; original unchanged.' },
   spectrogram_view: { schema: obj({ ...project, id: assetId, input: spectrogramSchema.default({}) }), description: 'Return a PNG spectrogram and exact mapping. Cut points must come from sample measurements.' },
-  audio_compare: { schema: compareSchema, description: 'Compare two or three regions as one bounded 48 kHz mono WAV. Use mode scene for timed triggers (seconds) over the same optional background. Per-item loopStart/loopEnd in absolute source seconds insert two wraps. Pass items, or replay by comparisonId, or reviewId + cueKey + revision. Blind labels hide order until reveal:true. Save comparisonId on a cue with its question. Set metadataOnly:true to prepare a review without receiving audio. Text-only chat always uses metadata only. No playback.' },
+  audio_compare: { schema: compareSchema, description: 'Compare two or three regions as one bounded 48 kHz mono WAV. Use mode scene for timed triggers (seconds) over the same optional background. Per-item loopStart/loopEnd in absolute source seconds insert two wraps. Pass items, or replay by comparisonId, or reviewId + cueKey + revision. Blind labels hide order until reveal:true. Save comparisonId on a cue with its question. Set metadataOnly:true to prepare a review without receiving audio. No playback.' },
   review_annotate: { schema: annotationSchema, description: 'Append a note on a saved cue comparison at a preview time or range in seconds. Use observation for your own listening evidence. Returns a new review revision.' },
   audio_listen: { schema: obj({ ...project, id: assetId, input: clipSchema.default({}) }), description: 'Return a bounded mono WAV. Use input.startSeconds/endSeconds with optional fades, input.reviewId and annotationId for a marked moment, input.loopSeam for a proposed wrap, or input.savedLoop:true for the saved wrap. Optional channel left or right. Hearing requires a capable model and host.' },
   review_list: { schema: obj({ ...project, status: z.enum(['active', 'completed', 'all']).default('active') }), description: 'List review boards. Defaults to active; completed finds archived reviews, all includes both.' },
@@ -80,17 +85,17 @@ export const operationDefinitions = {
   review_reopen: { schema: obj({ ...board, expectedRevision: z.number().int().positive() }), description: 'Explicitly restore a completed review to active and editable, preserving completion history.' },
   review_wait: { schema: obj({ ...board, afterRevision: z.number().int().min(0).optional(), until: z.enum(['change', 'completed']).default('change'), from: z.enum(['user', 'any']).default('user'), wait: z.number().int().min(0).max(1800).default(50) }), description: 'Block until the user acts on a review: a saved draft, a cue decision or note, Done (completion), or reopening (from any includes agents). until completed waits for the review to be completed. Returns the saved revisions after afterRevision (default: now) as events with origin, kind and changed cue keys, the review as it is now, a cursor to pass as afterRevision next time, and timedOut. wait is seconds (default 50, under common client tool timeouts; raise it only when your client allows longer calls). Completion does not imply all cues were accepted. For one streaming connection run sfxchat watch-review.' },
   review_open: { schema: obj(board), description: 'Show and focus this review in SfxChat without autoplay.' },
-  playback_status: { schema: obj(session), description: 'Read actual renderer playback status. Does not imply listening approval.' },
+  playback_status: { schema: obj(production), description: 'Read actual renderer playback status. Does not imply listening approval.' },
   export_asset: { schema: obj({ ...project, id: assetId, ...exportFields, overwrite: z.boolean().default(false).describe('Replace an existing file and its .json manifest (never a directory). Default false refuses existing files.') }), description: 'Export an original, PCM WAV or Ogg Vorbis plus a .json provenance manifest, creating missing parent folders. Loop renders record their loop points and Godot import guidance. Refuses existing files unless overwrite is true. id may be a full ID, a unique 8+ character prefix, or an exact name.' },
   export_review: { schema: obj({ ...board, expectedRevision: z.number().int().positive(), ...exportFields }), description: 'Export selected cues and a manifest of choices, unresolved cues, feedback and provenance into a new directory (missing parent folders are created).' }
 };
 export type OperationName = keyof typeof operationDefinitions;
 export type OperationArgs<N extends OperationName> = z.infer<(typeof operationDefinitions)[N]['schema']>;
-export interface UiPort { send(command: Omit<UiCommand, 'id'>): Promise<unknown>; state(sessionId: string): PlaybackState }
+export interface UiPort { selection(projectId: string): (import('../shared/workbench').WorkspaceSelection & { cursor: string }) | null; send(command: Omit<UiCommand, 'id'>): Promise<unknown>; state(sessionId: string): PlaybackState }
 export function operationCatalog() {
   return Object.entries(operationDefinitions).map(([name, value]) => ({
     name, description: value.description,
-    inputSchema: z.toJSONSchema(value.schema, { io: Object.hasOwn(arrangementOperationDefinitions, name) ? 'input' : 'output' }),
+    inputSchema: z.toJSONSchema(value.schema, { io: 'input' }),
   }));
 }
 export class Operations {
@@ -162,11 +167,16 @@ export class Operations {
     if (a.sessionId && store.conversation(a.sessionId).projectId !== a.projectId) throw new WorkbenchError('NOT_FOUND', 'Session not found in project.');
     if (Object.hasOwn(arrangementOperationDefinitions, name)) return this.arrangements.call(name, a, origin);
     const review = () => store.review(a.reviewId, a.projectId);
-    const sessionJobs = () => store.jobs(a.projectId).filter(j => j.conversationId === a.sessionId);
+    const sessionJobs = () => store.jobs(a.projectId).filter(j => !a.sessionId || j.conversationId === a.sessionId);
     const getJobs = () => a.jobIds.map((id: string) => { const job = sessionJobs().find(j => j.id === id); if (!job) throw new WorkbenchError('NOT_FOUND', 'Job not found in session.'); return job; });
     switch (name) {
       case 'status': { const settings = await s.settings(); return { version: 1, ready: true, elevenLabsReady: settings.elevenLabsReady, musicProviders: settings.musicProviders, activeMusicId: settings.activeMusicId, voiceProviders: settings.voiceProviders, activeVoiceId: settings.activeVoiceId, providerKeys: settings.providerKeys }; }
       case 'guidance': { const settings = await s.settings(); return { version: 1, hash: createHash('sha256').update(JSON.stringify(guidanceDocuments)).digest('hex'), topics: Object.keys(guidanceDocuments), documents: selectGuidance(a.topics), providers: { effects: { kind: 'elevenlabs', model: 'latest', latestModel: (await s.listAudioModels({ kind: 'effect' })).latestModel, ready: settings.elevenLabsReady }, music: settings.musicProviders, activeMusicId: settings.activeMusicId, voiceProviders: settings.voiceProviders, activeVoiceId: settings.activeVoiceId, providerKeys: settings.providerKeys }, controls: { effects: z.toJSONSchema(generationSchema), music: z.toJSONSchema(musicToolSchema), voice: z.toJSONSchema(voiceToolSchema), midi: z.toJSONSchema(midiToolSchema) } }; }
+      case 'workspace_selection': {
+        const changed = () => { const current = this.ui.selection(a.projectId); return !!current && current.cursor !== a.after; };
+        if (a.wait) await this.waitUntil(changed, a.wait * 1000);
+        return { selection: this.ui.selection(a.projectId), changed: changed() };
+      }
       case 'projects_list': return store.projects();
       case 'project_delete': s.deleteWorkspace(a.projectId); return { deleted: true };
       case 'session_delete': s.deleteWorkspace(a.projectId, a.sessionId); return { deleted: true };
@@ -182,12 +192,13 @@ export class Operations {
       case 'list_audio_models': return s.listAudioModels(a as unknown as import('../shared/types').AudioModelListInput);
       case 'generate_sounds': case 'generate_music': case 'generate_voice': case 'compose_midi': {
         const id = `external:${a.requestId}`;
-        if (store.beginExternal(id, a.projectId, a.sessionId, name, canonical(a.input))) {
+        const sessionId = a.sessionId ?? store.requestSession(id, a.projectId) ?? store.ensureConversation(a.projectId);
+        if (store.beginExternal(id, a.projectId, sessionId, name, canonical(a.input))) {
           try {
-            if (name === 'generate_sounds') await s.generate(a.sessionId, a.input, id);
-            else if (name === 'generate_music') await s.generateMusic(a.sessionId, { ...a.input, kind: 'music' }, id);
-            else if (name === 'compose_midi') await s.generateMidi(a.sessionId, { ...a.input, kind: 'midi' }, id);
-            else await s.generateVoice(a.sessionId, { ...a.input, kind: 'voice' }, id);
+            if (name === 'generate_sounds') await s.generate(sessionId, a.input, id);
+            else if (name === 'generate_music') await s.generateMusic(sessionId, { ...a.input, kind: 'music' }, id);
+            else if (name === 'compose_midi') await s.generateMidi(sessionId, { ...a.input, kind: 'midi' }, id);
+            else await s.generateVoice(sessionId, { ...a.input, kind: 'voice' }, id);
             store.finishExternal(id);
           } catch (e) { store.finishExternal(id, e instanceof Error ? e.message : 'Admission failed.'); }
         }
@@ -222,12 +233,12 @@ export class Operations {
         return {items,total:filtered.length,nextOffset:end<filtered.length?end:null};
       }
       case 'inspect_asset': { const asset = store.asset(a.id, a.projectId); return { ...asset, filePath: s.media.path(asset) }; }
-      case 'update_asset': s.updateAsset(a.id, a.patch, a.sessionId); return store.asset(a.id, a.projectId);
-      case 'import_audio': { if (a.paths.some((entry: string | { path: string }) => !isAbsolute(typeof entry === 'string' ? entry : entry.path))) throw new WorkbenchError('INVALID_PATH', 'Import paths must be absolute.'); return s.importFiles(a.sessionId, a.paths, a.kind); }
+      case 'update_asset': s.updateAsset(a.id, a.patch, a.projectId); return store.asset(a.id, a.projectId);
+      case 'import_audio': { if (a.paths.some((entry: string | { path: string }) => !isAbsolute(typeof entry === 'string' ? entry : entry.path))) throw new WorkbenchError('INVALID_PATH', 'Import paths must be absolute.'); return s.importFiles(a.sessionId ?? store.ensureConversation(a.projectId), a.paths, a.kind); }
       case 'set_playground': store.setProjectPlayground(a.projectId, a.assetIds); return { assetIds: store.playground(a.projectId)[a.projectId] };
       case 'analyze_audio': return s.analyzeAudio(a.id, a.input, a.projectId);
       case 'find_loop_points': return s.findLoopPoints(a.id, a.input, a.projectId);
-      case 'trim_asset': return s.trimAsset(a.sessionId, a.id, a.input);
+      case 'trim_asset': return s.trimAsset(a.sessionId ?? store.ensureConversation(a.projectId), a.id, a.input);
       case 'spectrogram_view': { const { png, mapping } = await s.media.spectrogram(store.asset(a.id, a.projectId), a.input); return { mapping, media: { type: 'image', mimeType: 'image/png', data: png.toString('base64') } }; }
       case 'audio_listen': return listen(s, a.projectId, a.id, a.input);
       case 'audio_compare': return compare(s, parsed.data as z.infer<typeof compareSchema>);
@@ -260,7 +271,7 @@ export class Operations {
         return { review: review(), events: found, cursor: found.at(-1)?.revision ?? after, timedOut: !ready() } satisfies ReviewWait;
       }
       case 'review_open': review(); return this.ui.send({ action: 'open', projectId: a.projectId, sessionId: store.ensureConversation(a.projectId), reviewId: a.reviewId });
-      case 'playback_status': return this.ui.state(a.sessionId);
+      case 'playback_status': return this.ui.state(a.sessionId ?? this.ui.selection(a.projectId)?.sessionId ?? store.ensureConversation(a.projectId));
       case 'export_asset': return this.exporter.asset(store.asset(a.id, a.projectId), a.destination, a.format, a.overwrite, a.oggQuality);
       case 'export_review': { const r = review(); if (r.revision !== a.expectedRevision) throw new WorkbenchError('REVISION_CONFLICT', 'Read the current review before exporting.'); return this.exporter.review(r, a.destination, a.format, a.oggQuality); }
     }

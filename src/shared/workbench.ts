@@ -30,6 +30,14 @@ export interface ReviewBoard extends ReviewContent {
 export interface ReviewEvent { revision: number; origin: 'user' | 'agent'; at: string; kind: 'created' | 'saved' | 'completed' | 'reopened'; status: 'active' | 'completed'; cues: string[] }
 /** What review_wait returns: revisions after the cursor, the review as it is now, and whether the wait ran out. */
 export interface ReviewWait { review: ReviewBoard; events: ReviewEvent[]; cursor: number; timedOut: boolean }
+export interface WorkspaceSelection {
+  projectId: string;
+  sessionId: string;
+  view: string;
+  assetId?: string;
+  reviewId?: string;
+  excerpts: { assetId: string; region?: import('./types').TrimInput; reference?: boolean }[];
+}
 export interface PlaybackState { status: 'stopped' | 'playing' | 'paused' | 'error'; assetId?: string; reviewId?: string; error?: string; updatedAt: string }
 export interface UiCommand { id: string; action: 'open' | 'stop'; projectId: string; sessionId: string; reviewId?: string }
 export interface OperationResponse { ok: boolean; result?: unknown; error?: { code: string; message: string; details?: unknown } }
@@ -39,6 +47,6 @@ export class WorkbenchError extends Error {
 export const installationSchema = z.object({
   action: z.enum(['install', 'uninstall', 'status']).default('install'), scope: z.enum(['project', 'user']),
   targets: z.array(z.enum(['codex', 'claude'])).default([]), projectDirectory: z.string().optional(), directory: z.string().optional(),
-  skill: z.boolean().default(true), mcp: z.boolean().default(false), dryRun: z.boolean().default(false), force: z.boolean().default(false)
+  dryRun: z.boolean().default(false), force: z.boolean().default(false)
 }).strict();
 export type InstallationInput = z.infer<typeof installationSchema>;

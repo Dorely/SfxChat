@@ -1,7 +1,7 @@
 # Gemini voice
 
 Use `generate_voice` for one speaker reciting a script through Gemini TTS. The shared
-Gemini key in Settings also serves Lyria and direct Gemini chat. TTS is separate from
+Gemini key in Settings also serves Lyria. TTS is separate from
 the Live API. Official guidance reviewed 2026-10-02.
 
 ## Model and voice
@@ -72,7 +72,7 @@ or an automatic retry of an uncertain request.
 
 ## Worked requests (original examples)
 
-These are `generate_voice` fields. CLI/MCP also require actual `projectId`, `sessionId`,
+These are `generate_voice` fields. The CLI also requires actual `projectId`
 and a fresh `requestId`. Replace IDs from the app. These recipes are not an authorized batch.
 
 Narration with separate pacing:

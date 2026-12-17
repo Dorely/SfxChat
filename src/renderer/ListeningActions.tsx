@@ -15,7 +15,6 @@ interface Actions {
   moments: Map<string, Moment[]>;
   picks: Selection[];
   add(item: Selection): void;
-  ask?(text: string): void;
   open(id: string): void;
   snapshot: Snapshot;
 }
@@ -23,14 +22,14 @@ const Context = createContext<Actions | null>(null);
 
 export function ListeningActions({
   children,
+  sessionId, view, assetId, reviewId,
   snapshot,
   open,
-  ask,
 }: {
   children: ReactNode;
+  sessionId: string | null; view: string; assetId?: string; reviewId?: string;
   snapshot: Snapshot;
   open(id: string): void;
-  ask?(text: string): void;
 }) {
   const [picks, setPicks] = useState<Selection[]>([]),
     [editing, setEditing] = useState(false);
@@ -44,6 +43,15 @@ export function ListeningActions({
     setEditing(false);
     setError('');
   }, [projectId]);
+  const report = JSON.stringify({ projectId, sessionId, view, assetId, reviewId, excerpts: picks });
+  useEffect(() => {
+    if (!projectId || !sessionId) return;
+    // Let a project switch clear the previous selection before reporting it.
+    const timer = setTimeout(() => {
+      void window.sfx.selectionReport(JSON.parse(report)).catch(e => setError(String(e)));
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [report, projectId, sessionId]);
   const moments = useMemo(() => {
     const byAsset = new Map<string, Moment[]>();
     for (const review of snapshot.reviews)
@@ -105,7 +113,7 @@ export function ListeningActions({
     })),
   };
   return (
-    <Context.Provider value={{ picks, add, open, ask, snapshot, moments }}>
+    <Context.Provider value={{ picks, add, open, snapshot, moments }}>
       {children}
       {!!picks.length && (
         <div className="listening-tray">
@@ -182,11 +190,10 @@ export function CardActions({
     [],
   );
   if (!context) return null;
-  const { picks, add, ask, snapshot } = context;
+  const { picks, add, snapshot } = context;
   const picked = picks.some((p) => p.assetId === asset.id && JSON.stringify(p.region) === JSON.stringify(region));
   const notes = showNotes ? (context.moments.get(asset.id) ?? []) : [];
-  const { name, loop, introStartSeconds, ...options } = region ?? {};
-  const input = loop ? { loopSeam: options } : options;
+  const loop = region?.loop;
   async function audition(note: (typeof notes)[number]) {
     player.stop();
     const idle = player.getSnapshot(),
@@ -223,7 +230,7 @@ export function CardActions({
   return (
     <details className="sound-actions" onClick={(e) => e.stopPropagation()}>
       <summary>
-        {region ? 'Use selection' : 'Compare & discuss'}
+        {region ? 'Use selection' : 'Compare & annotate'}
         {notes.length ? ' · ' + notes.length + ' notes' : ''}
       </summary>
       <div className="compare-row">
@@ -251,24 +258,6 @@ export function CardActions({
             Use as reference
           </button>
         )}
-        {ask && (
-          <button
-            className="secondary-button"
-            onClick={() => {
-              ask(
-                'Listen to ' +
-                  (loop ? 'this loop seam' : region ? 'this selection' : 'this sound') +
-                  ' using audio_listen if available. Asset ' +
-                  asset.id +
-                  ' · ' +
-                  JSON.stringify(input),
-              );
-              close?.();
-            }}
-          >
-            Ask about {region ? 'selection' : 'sound'}
-          </button>
-        )}
       </div>
       {notes.map((n) => (
         <div key={n.id} className="moment">
@@ -292,14 +281,4 @@ export function CardActions({
       {error && <p role="alert">{error}</p>}
     </details>
   );
-}
-
-export function ReviewLink({ comparisonId }: { comparisonId: string }) {
-  const context = useContext(Context);
-  const board = context?.snapshot.reviews.find((r) => r.cues.some((c) => c.comparisonId === comparisonId));
-  return board ? (
-    <button className="secondary-button" onClick={() => context?.open(board.id)}>
-      Open {board.title}
-    </button>
-  ) : null;
 }

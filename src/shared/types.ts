@@ -4,20 +4,13 @@ export type Review = 'unreviewed' | 'accepted' | 'rejected';
 export type JobStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled' | 'uncertain';
 export type AssetKind = 'effect' | 'music' | 'voice' | 'midi';
 export type AudioProviderId = 'elevenlabs' | 'gemini';
-/** Who set a session title last: the app from the first message, the user, or the assistant. */
+/** Who set a session title last: the app, the user, or an external agent. */
 export type TitleSource = 'default' | 'user' | 'assistant';
 export interface Project { id: string; name: string; createdAt: string }
 export interface Conversation {
   id: string; title: string; createdAt: string; projectId: string;
   titleSource?: TitleSource;
 }
-/** Media a tool attached for the model, kept as an inspectable transcript record. */
-export interface ChatAttachment {
-  comparisonId?: string; target?: string;
-  id: string; kind: 'image' | 'audio'; label: string; mediaType: string; bytes: number;
-  startSeconds?: number; endSeconds?: number; duration?: number; sampleRate?: number;
-}
-export interface Message { id: string; conversationId: string; role: 'user' | 'assistant' | 'tool'; text: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; createdAt: string; attachments?: ChatAttachment[] }
 export interface Asset {
   id: string; projectId: string; name: string; description: string; tags: string[]; collections: string[];
   review: Review; feedback: string; source: 'generated' | 'imported' | 'edited' | 'authored'; kind: AssetKind;
@@ -239,29 +232,14 @@ export interface AudioModelCatalog {
 }
 export interface ProviderKeyStatus { id: AudioProviderId; ready: boolean; candidates: { id: string; label: string }[] }
 export interface Job { id: string; conversationId: string; kind: AssetKind; status: JobStatus; input: AnyGenerationInput; assetId: string | null; error: string | null; createdAt: string; /** A completed result's caveat, such as a missed requested length. */ note?: string | null }
-export type GenericProviderKind = 'chat-completions' | 'responses' | 'anthropic';
-export interface ChatProviderEntry { id: string; label: string; baseUrl: string; kind: GenericProviderKind }
-export type CapabilityFlag = true | false | 'unknown';
-export interface ChatModelEntry {
-  id: string; providerId: string; slug: string; efforts: string[];
-  maxTokens: number | null; vision: CapabilityFlag; audio: CapabilityFlag;
-  effortResults: Record<string, 'pass' | 'fail'>; lastTestedAt: string; testError?: string;
-}
-export interface ActiveChatSelection { modelId: string; effort: string }
-export interface ChatModelOption { id: string; label: string; providerLabel: string; slug: string; efforts: string[]; builtIn: boolean }
 export type MusicProviderKind = 'elevenlabs-music' | 'gemini-lyria';
 export interface MusicProviderEntry { id: string; label: string; kind: MusicProviderKind; model: string; ready: boolean; /** Exact model selected or resolved by "latest", if available. */ resolvedModel: string | null }
-export interface SettingsStatus { codexReady: boolean; elevenLabsReady: boolean; geminiReady: boolean; providerKeys: ProviderKeyStatus[]; voiceProviders: VoiceProviderEntry[]; activeVoiceId: AudioProviderId; secureStorageAvailable: boolean; loginPending: boolean; model: string; error: string | null; chatModels: ChatModelOption[]; activeChat: ActiveChatSelection; providers: ChatProviderEntry[]; musicProviders: MusicProviderEntry[]; activeMusicId: string | null }
-export interface ChatContext { model: string; tokens: number; limit: number | null; includesHiddenReasoning: boolean; includesEstimatedMedia: boolean }
+export interface SettingsStatus { elevenLabsReady: boolean; geminiReady: boolean; providerKeys: ProviderKeyStatus[]; voiceProviders: VoiceProviderEntry[]; activeVoiceId: AudioProviderId; secureStorageAvailable: boolean; error: string | null; musicProviders: MusicProviderEntry[]; activeMusicId: string | null }
 /** Every list below is scoped to `activeProjectId`; other projects' rows never reach the renderer. */
-export interface Snapshot { projects: Project[]; activeProjectId: string; conversations: Conversation[]; messages: Message[]; assets: Asset[]; jobs: Job[]; playground: Record<string, string[]>; settings: SettingsStatus; activeTurns: string[]; reviews: ReviewBoard[] }
+export interface Snapshot { projects: Project[]; activeProjectId: string; conversations: Conversation[]; assets: Asset[]; jobs: Job[]; playground: Record<string, string[]>; settings: SettingsStatus; reviews: ReviewBoard[] }
 export interface AssetPatch { name?: string; description?: string; tags?: string[]; collections?: string[]; review?: Review; feedback?: string; loopPoint?: { startSeconds: number; endSeconds?: number | null } | null }
 /** A validated patch as stored; a loop point gains its source. */
 export type AssetUpdate = Omit<AssetPatch, 'loopPoint'> & { loopPoint?: AssetLoopPoint | null }
-export interface ModelCapabilityResult {
-  perEffort: Record<string, 'pass' | 'fail'>; failedEfforts: string[];
-  maxTokens: number | null; vision: CapabilityFlag; audio: CapabilityFlag; error?: string;
-}
 export interface SfxApi {
   readonly hostMode: 'desktop' | 'browser';
   mediaUrl(path: string): string;
@@ -270,18 +248,16 @@ export interface SfxApi {
   chooseDirectory(): Promise<string | null>;
   uiReady(): Promise<void>;
   uiAcknowledge(id: string, error?: string): Promise<void>;
+  selectionReport(selection: import('./workbench').WorkspaceSelection): Promise<void>;
   playbackReport(sessionId: string, state: PlaybackState): Promise<void>;
   onUiCommand(callback: (command: UiCommand) => void): () => void;
   snapshot(): Promise<Snapshot>;
-  chatContext(conversationId: string, draft: string): Promise<ChatContext>;
   openLogs(): Promise<void>;
   createConversation(): Promise<string>;
   renameConversation(conversationId: string, title: string): Promise<void>;
   createProject(name: string): Promise<Project>;
   renameProject(projectId: string, name: string): Promise<Project>;
   setActiveProject(projectId: string): Promise<void>;
-  sendMessage(conversationId: string, text: string): Promise<void>;
-  cancelTurn(conversationId: string): Promise<void>;
   generate(conversationId: string, input: GenerationInput): Promise<void>;
   generateMusic(conversationId: string, input: MusicGenerationInput): Promise<void>;
   generateVoice(conversationId: string, input: VoiceGenerationInput): Promise<void>;
@@ -307,17 +283,6 @@ export interface SfxApi {
   importAudio(conversationId: string, kind?: AssetKind): Promise<void>;
   exportAsset(id: string, format?: 'original' | 'wav' | 'ogg', oggQuality?: number): Promise<void>;
   searchAssets(query: string): Promise<Asset[]>;
-  startLogin(): Promise<void>;
-  cancelLogin(): Promise<void>;
-  logout(): Promise<void>;
-  saveModel(model: string): Promise<void>;
-  saveChatProvider(input: { id?: string; label: string; baseUrl: string; kind: GenericProviderKind; apiKey?: string }): Promise<ChatProviderEntry>;
-  deleteChatProvider(id: string): Promise<void>;
-  listChatModels(providerId: string): Promise<string[]>;
-  testChatModel(input: { providerId: string; slug: string; efforts: string[] }): Promise<ModelCapabilityResult>;
-  saveChatModel(input: { id?: string; providerId: string; slug: string; efforts: string[] }): Promise<ChatModelEntry>;
-  deleteChatModel(id: string): Promise<void>;
-  setActiveChat(input: { modelId: string; effort: string }): Promise<void>;
   saveMusicProvider(input: { id?: string; label: string; kind: MusicProviderKind; model: string }): Promise<MusicProviderEntry>;
   deleteMusicProvider(id: string): Promise<void>;
   setActiveMusic(providerId: string): Promise<void>;

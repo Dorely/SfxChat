@@ -190,7 +190,7 @@ export const arrangementOperationDefinitions = {
     schema: z
       .object({
         ...revision,
-        sessionId: z.string().uuid(),
+        sessionId: z.string().uuid().optional(),
         requestId: z.string().uuid(),
         summary: z.boolean().default(false),
         input: renderSchema.default(renderSchema.parse({})),

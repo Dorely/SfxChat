@@ -4,12 +4,9 @@ import { MUSIC_DURATION_MAX_MS, MUSIC_DURATION_MIN_MS } from '../shared/music-mo
 import { ELEVEN_V4_MAX_CHARACTERS } from '../shared/voice-models';
 import { MIDI_BPM_MAX, MIDI_BPM_MIN, MIDI_MAX_NOTES_PER_TRACK, MIDI_MAX_PITCH, MIDI_MAX_TRACKS, MIDI_TIME_SIG_DENOMINATORS } from '../shared/midi';
 export const idSchema = z.string().uuid();
-export const providerKindSchema = z.enum(['chat-completions', 'responses', 'anthropic']);
 export const musicProviderKindSchema = z.enum(['elevenlabs-music', 'gemini-lyria']);
 export const audioProviderSchema = z.enum(['elevenlabs', 'gemini']);
 export const assetKindSchema = z.enum(['effect', 'music', 'voice', 'midi']);
-export const effortSchema = z.string().trim().regex(/^[a-zA-Z0-9._-]+$/).max(40);
-export const effortsSchema = z.array(effortSchema).max(8);
 export const trimSchema = z.object({
   startSeconds: z.number().finite().min(0), endSeconds: z.number().finite().positive(),
   fadeInMs: z.number().finite().min(0).max(10000).optional(),
@@ -155,12 +152,14 @@ export const commandSchemas = {
   operation: z.tuple([z.string().min(1).max(80), z.unknown()]),
   installIntegration: z.tuple([installationSchema]), chooseDirectory: z.tuple([]), uiReady: z.tuple([]),
   uiAcknowledge: z.tuple([idSchema, z.string().max(2000).optional()]),
+  selectionReport: z.tuple([z.object({
+    projectId: idSchema, sessionId: idSchema, view: z.string().max(40), assetId: idSchema.optional(), reviewId: idSchema.optional(),
+    excerpts: z.array(z.object({ assetId: idSchema, region: trimSchema.optional(), reference: z.boolean().optional() }).strict()).max(3)
+  }).strict()]),
   playbackReport: z.tuple([idSchema, z.object({ status: z.enum(['stopped','playing','paused','error']), assetId: idSchema.optional(), reviewId: idSchema.optional(), error: z.string().max(2000).optional(), updatedAt: z.string() }).strict()]),
   snapshot: z.tuple([]), createConversation: z.tuple([]), renameConversation: z.tuple([idSchema, titleSchema]),
   createProject: z.tuple([projectNameSchema]), renameProject: z.tuple([idSchema, projectNameSchema]), setActiveProject: z.tuple([idSchema]),
-  chatContext: z.tuple([idSchema, z.string()]),
   openLogs: z.tuple([]),
-  sendMessage: z.tuple([idSchema, z.string().trim().min(1)]), cancelTurn: z.tuple([idSchema]),
   generate: z.tuple([idSchema, generationSchema]), cancelJob: z.tuple([idSchema]),
   generateMusic: z.tuple([idSchema, musicGenerationSchema]),
   generateVoice: z.tuple([idSchema, voiceGenerationSchema]), listVoices: z.tuple([voiceListSchema]), listVoiceModels: z.tuple([voiceModelListSchema]), listAudioModels: z.tuple([audioModelListSchema]),
@@ -179,15 +178,6 @@ export const commandSchemas = {
   saveMidiEdit: z.tuple([idSchema, idSchema.nullable(), midiCompositionSchema, z.string().trim().min(1).max(200).optional()]),
   soundfontInfo: z.tuple([]),
   importAudio: z.tuple([idSchema, assetKindSchema.optional()]), exportAsset: z.tuple([idSchema, z.enum(['original', 'wav', 'ogg']).optional(), z.number().finite().min(0).max(10).optional()]), searchAssets: z.tuple([z.string()]),
-  startLogin: z.tuple([]), cancelLogin: z.tuple([]), logout: z.tuple([]),
-  saveModel: z.tuple([z.union([z.literal('backend default'), z.string().trim().regex(/^[a-zA-Z0-9._-]+$/)])]),
-  saveChatProvider: z.tuple([z.object({ id: z.string().trim().min(1).max(80).optional(), label: z.string().trim().min(1).max(80), baseUrl: z.string().trim().min(1).max(500), kind: providerKindSchema, apiKey: z.string().max(500).optional() }).strict()]),
-  deleteChatProvider: z.tuple([z.string().trim().min(1).max(80)]),
-  listChatModels: z.tuple([z.string().trim().min(1).max(80)]),
-  testChatModel: z.tuple([z.object({ providerId: z.string().trim().min(1).max(80), slug: z.string().trim().min(1).max(200), efforts: effortsSchema }).strict()]),
-  saveChatModel: z.tuple([z.object({ id: z.string().trim().min(1).max(80).optional(), providerId: z.string().trim().min(1).max(80), slug: z.string().trim().min(1).max(200), efforts: effortsSchema }).strict()]),
-  deleteChatModel: z.tuple([z.string().trim().min(1).max(80)]),
-  setActiveChat: z.tuple([z.object({ modelId: z.string().trim().min(1).max(120), effort: z.string().trim().max(40) }).strict()]),
   saveMusicProvider: z.tuple([z.object({ id: z.string().trim().min(1).max(80).optional(), label: z.string().trim().min(1).max(80), kind: musicProviderKindSchema, model: z.string().trim().min(1).max(120) }).strict()]),
   deleteMusicProvider: z.tuple([z.string().trim().min(1).max(80)]),
   setActiveMusic: z.tuple([z.string().trim().min(1).max(80)])

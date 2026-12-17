@@ -1,7 +1,7 @@
 # Editable local creation and revision
 
 Use for arrangements, procedural effects, and no-spend creation. Read `local_catalog`
-and current schemas. Choose an explicit project/session and save the brief, section
+and current schemas. Choose an explicit project and save the brief, section
 purposes, roles, and intended listening effect. User briefs supply style; the skill
 does not supply fixed genre profiles. Start with a short preview, then develop it.
 

@@ -142,7 +142,7 @@ export default function MidiStudio({ assets, conversationId, selectedId, onSelec
     : [{ pitch: 60, startBeat: 0, durationBeats: 0.5 }, { pitch: 64, startBeat: 0.5, durationBeats: 0.5 }, { pitch: 67, startBeat: 1, durationBeats: 1 }])
 
   const save = async () => {
-    if (!conversationId) { setError('Select a conversation before saving a clip.'); return }
+    if (!conversationId) { setError('Select a session before saving a clip.'); return }
     const problem = midiCompositionProblem(composition)
     if (problem) { setError(problem); return }
     setBusy(true); setError(null)
@@ -268,7 +268,7 @@ export default function MidiStudio({ assets, conversationId, selectedId, onSelec
                 </span>
               </button>
             ))}
-            {!clips.length && <div className="midi-rail-empty"><Icon name="piano" /><p>{allClips.length ? 'No clips match that search.' : 'No MIDI clips yet. Ask the assistant to compose one, or draw notes in a new clip and save it.'}</p></div>}
+            {!clips.length && <div className="midi-rail-empty"><Icon name="piano" /><p>{allClips.length ? 'No clips match that search.' : 'No MIDI clips yet. Ask your agent to compose one, or draw notes in a new clip and save it.'}</p></div>}
           </div>
         </aside>
 

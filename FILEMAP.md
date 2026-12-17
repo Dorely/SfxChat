@@ -1,6 +1,6 @@
 # SfxChat file map
 
-The v0.4 desktop and local agent workbench ship for Windows and Linux. Platform and provider evidence
+The v0.5 desktop and local agent workbench ship for Windows and Linux. Platform and provider evidence
 is recorded in [verification](docs/verification.md).
 
 ## Local workstation additions
@@ -30,7 +30,7 @@ is recorded in [verification](docs/verification.md).
 | File | Responsibility |
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | Durable agent workflow, delegation, security, documentation, and verification practices. |
-| [VISION.md](VISION.md) | Product intent for specialist chat, audio creation/review, and assistant-managed libraries. |
+| [VISION.md](VISION.md) | Product intent for external agents, audio production, review, and libraries. |
 | [README.md](README.md) | Current status and entry point for the next development session. |
 | [LICENSE](LICENSE) | MIT license for SfxChat. |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Dependency, vendored-skill, and audio-license notices. |
@@ -90,7 +90,6 @@ is recorded in [verification](docs/verification.md).
 | [src/shared/api.ts](src/shared/api.ts) | Fixed capability factory shared by isolated preload and browser transport. |
 | [src/renderer/browser-api.ts](src/renderer/browser-api.ts) | Same-origin browser calls, byte restoration, change/UI events, and host-path file dialogs. |
 | [src/shared/types.ts](src/shared/types.ts) | Renderer/preload/application operation, project, and snapshot contracts. |
-| [src/shared/chat-models.ts](src/shared/chat-models.ts) | Configured model IDs, Codex effort lists, default context sizes, and legacy/default resolution. |
 | [src/shared/elevenlabs-models.ts](src/shared/elevenlabs-models.ts) | `latest` model sentinel, version-based recency ordering, and reviewed ElevenLabs sound/music model notes. |
 | [src/shared/voice-models.ts](src/shared/voice-models.ts) | Reviewed TTS profiles/controls, Gemini catalog/voices, defaults, conservative future-model guidance and admission guards. |
 | [src/shared/provider-identities.ts](src/shared/provider-identities.ts) | Shared official Gemini host recognition for credential routing. |
@@ -100,17 +99,9 @@ is recorded in [verification](docs/verification.md).
 | [src/renderer/VoiceControls.tsx](src/renderer/VoiceControls.tsx) | Shared live-model refresh/picker, model guidance/controls, voice discovery and Playground voice form. |
 | [src/renderer/ProviderSettings.tsx](src/renderer/ProviderSettings.tsx) | Vendor key entry, encrypted-key conflict selection, and voice defaults. |
 | [src/shared/music-models.ts](src/shared/music-models.ts) | Music provider presets, reviewed model catalogs, and app-side duration bounds. |
-| [src/main/chat-registry.ts](src/main/chat-registry.ts) | Generic provider/model registry, combined selection, test-gated saves, and active chat resolution. |
 | [src/main/music-registry.ts](src/main/music-registry.ts) | Music model target registry and active/override resolution through shared vendor keys. |
-| [src/main/chat-context.ts](src/main/chat-context.ts) | Cached local tiktoken context estimates with encrypted-reasoning exclusion and estimated media substitution. |
-| [src/main/providers/generic/sse.ts](src/main/providers/generic/sse.ts) | Shared SSE frame splitting for generic chat adapters. |
-| [src/main/providers/generic/chat.ts](src/main/providers/generic/chat.ts) | Chat Completions transport, history conversion, and reasoning-effort fallback. |
-| [src/main/providers/generic/responses.ts](src/main/providers/generic/responses.ts) | Generic Responses transport without Codex-only headers. |
-| [src/main/providers/generic/anthropic.ts](src/main/providers/generic/anthropic.ts) | Anthropic Messages transport with tool_use/tool_result translation. |
-| [src/main/providers/generic/registry.ts](src/main/providers/generic/registry.ts) | Provider/model validation, base-URL normalization, and effort parsing. |
-| [src/main/providers/generic/capabilities.ts](src/main/providers/generic/capabilities.ts) | Capability probes, max-tokens discovery, vision/audio flags, and tool filtering. |
-| [src/main/store.ts](src/main/store.ts) | SQLite schema v6 migrations, project reviews/shared Playground, lifecycle locks/history, workspace deletion and request replay, FTS5, assets, conversations, jobs, tool ledger, and recovery. |
-| [src/main/media.ts](src/main/media.ts) | Original/chat storage, import, integrity checks, PCM16 conversion, serialized editing/analysis, bounded decoded cache, streamed/decoded frame sources, and cached musical features for analysis, loop search, and seam renders. |
+| [src/main/store.ts](src/main/store.ts) | SQLite schema v7 migrations, project reviews/shared Playground, lifecycle locks/history, workspace deletion and request replay, FTS5, assets, job sessions, and recovery. |
+| [src/main/media.ts](src/main/media.ts) | Original storage, import, integrity checks, PCM16 conversion, serialized editing/analysis, bounded decoded cache, streamed/decoded frame sources, and cached musical features for analysis, loop search, and seam renders. |
 | [src/shared/listening.ts](src/shared/listening.ts) | Comparison recipes, timelines, annotation and media contracts. |
 | [src/main/listening.ts](src/main/listening.ts) | Bounded audition, scene mixing, comparison replay and source mapping for notes. |
 | [src/main/audio.ts](src/main/audio.ts) | Bounded MP3/WAV decode, timestamped amplitude windows, energy event detection, loop-seam probing, exact sample-frame trims, loop crossfades, fades, mono WAV clip rendering, and float32 WAV rendering. |
@@ -124,14 +115,11 @@ is recorded in [verification](docs/verification.md).
 | [src/main/soundfont.ts](src/main/soundfont.ts) | SoundFont bank resolution, SF2 preset enumeration, and cached bank identity for MIDI playback. |
 | [src/main/midi-render.ts](src/main/midi-render.ts) | Serialized helper-backed MIDI-to-audio rendering with a bounded on-disk cache. |
 | [src/main/validation.ts](src/main/validation.ts) | Runtime validation of privileged operations and generation inputs. |
-| [src/main/service.ts](src/main/service.ts) | Shared library operations, project-scoped snapshots, sequential generation jobs, chat turns, target-bound media attachments, request status and history eviction, and tool execution. |
+| [src/main/service.ts](src/main/service.ts) | Shared library operations, project-scoped snapshots, sequential generation jobs and editing. |
 | [src/main/diagnostics.ts](src/main/diagnostics.ts) | Rotating local JSONL records, diagnostic references, and credential redaction. |
 | [src/main/providers/errors.ts](src/main/providers/errors.ts) | Bounded provider error parsing, request IDs, readable failures, and safe diagnostic fields. |
-| [src/main/assistant.ts](src/main/assistant.ts) | Composition of canonical guidance and internal assistant tool adapters. |
 | [src/main/index.ts](src/main/index.ts) | Electron lifecycle, validated IPC, media protocol, provider wiring, and native dialogs. |
 | [src/preload/index.ts](src/preload/index.ts) | Isolated renderer bridge with fixed operations and change notifications. |
-| [src/main/providers/auth.ts](src/main/providers/auth.ts) | Codex browser OAuth/PKCE, refresh serialization, and login lifecycle. |
-| [src/main/providers/codex.ts](src/main/providers/codex.ts) | Account Responses SSE transport and tool/message normalization. |
 | [src/main/providers/elevenlabs.ts](src/main/providers/elevenlabs.ts) | Validated SFX requests on an exact per-call model, exact returned bytes, and response provenance. |
 | [src/main/providers/elevenlabs-models.ts](src/main/providers/elevenlabs-models.ts) | Cached sound/music model discovery from the public ElevenLabs API schema, latest resolution, and model-refusal detection. |
 | [src/main/providers/elevenlabs-music.ts](src/main/providers/elevenlabs-music.ts) | Validated Music requests, length/instrumental mapping, `song-id` provenance, and returned formats. |
@@ -139,37 +127,36 @@ is recorded in [verification](docs/verification.md).
 | [src/main/providers/secrets.ts](src/main/providers/secrets.ts) | Atomic encrypted credential storage using injected OS protection and store-safe secret names. |
 | [src/renderer/index.html](src/renderer/index.html), [src/renderer/main.tsx](src/renderer/main.tsx) | Renderer entrypoint and content security policy; applies the stored theme before first render. |
 | [src/renderer/themes.css](src/renderer/themes.css), [src/renderer/theme.ts](src/renderer/theme.ts) | Theme color tokens (Studio, Midnight, Ember, Daylight) and the per-device theme preference. |
-| [src/renderer/App.tsx](src/renderer/App.tsx), [src/renderer/styles.css](src/renderer/styles.css) | Project switcher, project/conversation deletion confirmations, theme picker, session renaming, optional chat panel (hidden without a chat provider, remembered show/hide, top-bar session switcher while hidden) with the composer model picker, effects, music, and voice libraries, Playground generation, audition, inspector, two-pane settings, and token-based styling. |
+| [src/renderer/App.tsx](src/renderer/App.tsx), [src/renderer/styles.css](src/renderer/styles.css) | Project switcher, project/session deletion confirmations, theme picker, session renaming, effects, music, and voice libraries, Playground generation, audition, inspector, two-pane settings, and token-based styling. |
 | [src/renderer/Icon.tsx](src/renderer/Icon.tsx) | Shared inline SVG icon set drawn for this project, replacing font glyph icons. |
 | [src/renderer/TrimEditor.tsx](src/renderer/TrimEditor.tsx) | Trim/Loop editor: waveform selection, fine-window zoom, fades, spectrogram panel, tempo/key/loudness chips, bar grid, loop-candidate search and brackets, seam preview, exact rendered preview, and derived-asset saving. |
 | [src/renderer/MidiStudio.tsx](src/renderer/MidiStudio.tsx) | MIDI workspace: clip rail, track lanes with sticky headers and key gutters on a shared ruler, note editing and keyboard nudging, transport with playhead audition, and derivative saving. |
-| [src/renderer/ChatContextMeter.tsx](src/renderer/ChatContextMeter.tsx) | Throttled composer context indicator, threshold styling, and estimate details. |
 
 ## Agent workbench
 
 | File | Responsibility |
 | --- | --- |
-| [docs/agent-workbench.md](docs/agent-workbench.md) | CLI/MCP operations, scopes, installation, review/export contracts and limits. |
+| [docs/agent-workbench.md](docs/agent-workbench.md) | CLI operations, scopes, installation, review/export contracts and limits. |
 | [docs/chimera-integration.md](docs/chimera-integration.md) | Migration recipe for Chimera's raw API and HTML audition workflow; no sibling edits. |
 | [docs/research/agent-runtime.md](docs/research/agent-runtime.md) | Pinned runtime/encoder rebuild, official sources and guidance extraction provenance. |
-| [src/cli/index.ts](src/cli/index.ts) | JSON CLI, on-demand desktop startup, authenticated client, stdio MCP tools/media/resources, bounded review notification watches, and the `watch-review` JSON-lines stream. |
+| [src/cli/index.ts](src/cli/index.ts) | JSON CLI, on-demand desktop startup, authenticated client, focused discovery and file previews, and the `watch-review` JSON-lines stream. |
 | [src/main/operations.ts](src/main/operations.ts) | Shared schemas/dispatch, compact asset and moment search, project scopes, deletion, validation, and default cue-sheet presentation with separate save/UI outcomes. |
 | [src/main/bridge.ts](src/main/bridge.ts) | Private named-pipe endpoint, authenticated framing and protected discovery. |
 | [src/main/ui-port.ts](src/main/ui-port.ts) | Explicit renderer commands, acknowledgment, visibility stop and actual playback status. |
 | [src/main/exporter.ts](src/main/exporter.ts) | Integrity-checked original/WAV/Vorbis exports, cue packs, provenance and incomplete manifests. |
 | [src/shared/workbench.ts](src/shared/workbench.ts) | Review, revision attribution, playback, installation and error contracts. |
 | [src/shared/guidance.ts](src/shared/guidance.ts) | Canonical packaged guidance imports shared by app and CLI. |
-| [src/shared/install.ts](src/shared/install.ts) | Project/user/custom skills and Codex/Claude MCP config installation with conflict/backups. |
+| [src/shared/install.ts](src/shared/install.ts) | Project/user/custom Codex and Claude skill installation with conflict/backups. |
 | [src/shared/native.ts](src/shared/native.ts) | Narrow bounded helper transport for Windows DPAPI and directory ACL operations. |
 | [src/shared/platform.ts](src/shared/platform.ts) | Windows/Linux executable names and the per-user profile location shared by app and CLI. |
 | [src/renderer/AudioCard.tsx](src/renderer/AudioCard.tsx) | Shared sound-card frame, lazy cached waveforms, memoized MIDI roll, seekable waveform with playhead and loop-start marker, Play/Pause and Stop, time readout, and Loop/gain controls on the shared player for libraries, Playground, inspector and cue reviews. |
 | [src/renderer/workbench.ts](src/renderer/workbench.ts) | Renderer operation client and error translation. |
 | [src/renderer/Comparison.tsx](src/renderer/Comparison.tsx) | Comparison editor, one-shot audition, cue choices and timed feedback. |
-| [src/renderer/ListeningActions.tsx](src/renderer/ListeningActions.tsx) | Selection tray, reference and chat handoff, review links and searchable moment playback. |
+| [src/renderer/ListeningActions.tsx](src/renderer/ListeningActions.tsx) | Selection tray, workspace selection reports, references and searchable moment playback. |
 | [src/renderer/listening.css](src/renderer/listening.css) | Comparison, selection and note controls. |
 | [src/renderer/ReviewPanel.tsx](src/renderer/ReviewPanel.tsx) | Cue-grouped cards, project-wide active/archive launcher, per-card playback subscriptions, lazy library pickers, Done/reopen, references, preview settings, immediate decision saves, notes/drafts, stale revisions and pack export. |
 | [src/renderer/audition.ts](src/renderer/audition.ts) | Shared single-source WebAudio player for every card and preview: pause/resume, stop, seeking, live Loop over a loop render's recorded region and live gain, card-scoped subscriptions, cancellable loading and lifecycle reports. |
-| [src/renderer/AgentSettings.tsx](src/renderer/AgentSettings.tsx) | Scoped integration installation, explicit MCP registration, status and previews. |
+| [src/renderer/AgentSettings.tsx](src/renderer/AgentSettings.tsx) | Scoped integration installation, status and previews. |
 | [resources/skill/SKILL.md](resources/skill/SKILL.md) | Installable workflow and required reference/version discovery instructions. |
 | [resources/skill/references/design.md](resources/skill/references/design.md), [workflow.md](resources/skill/references/workflow.md) | Complete shared creative direction, music brief examples, scope, jobs, session naming, reviews and export. |
 | [resources/skill/references/elevenlabs-sfx.md](resources/skill/references/elevenlabs-sfx.md) | Complete SFX prompting, controls, examples, constraints and revisions. |

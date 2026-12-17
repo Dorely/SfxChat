@@ -1,3 +1,21 @@
+# CLI workstation v0.5.0 (2026-12-17)
+
+- Windows and WSL Ubuntu x64 passed `npm run typecheck` and `npm run build`
+  with the native helper. Both built CLIs returned the new help. The existing
+  Windows owner was left running, so no native integration was exercised there.
+- Ran the real WSL `npm run dev:browser` against the existing library. The
+  previous Basalt Gate project, session, four effects and review notes remained
+  available. Selected a sound, added it to the comparison tray and opened
+  Settings. The skill installer offers Codex and Claude Code without a server
+  checkbox. There is no account tab, model picker or chat sidebar.
+- WSL CLI inspected the matching selection and excerpt and waited on the
+  same cursor for one second with no change. Queried jobs with project alone,
+  checked generation and listening schemas, previewed a skill installation
+  and confirmed the legacy server flag is rejected. The selected 0.5 s window
+  yielded a 48,044-byte mono PCM16 WAV and a 768 × 384 PNG via `--media-out`.
+  Removed both scratch files and stopped the host. No playback, microphone,
+  paid request, model listening or live credential operation was tested.
+
 # Generative Studio v0.4.0 (2026-12-16)
 
 Windows x64 and Ubuntu x64 in WSL passed `npm run typecheck` and the production

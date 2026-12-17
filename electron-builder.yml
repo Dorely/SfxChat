@@ -41,7 +41,7 @@ nsis:
   deleteAppDataOnUninstall: false
   license: LICENSE
   include: installer/agent.nsh
-# Linux x64: a portable AppImage, and a .deb whose stable /opt path supports the agent CLI and MCP.
+# Linux x64: a portable AppImage, and a .deb whose stable /opt path supports the agent CLI.
 linux:
   target:
     - AppImage

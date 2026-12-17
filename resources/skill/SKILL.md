@@ -12,9 +12,13 @@ editable local synthesis needs no provider, API key, or paid generation.
 
 1. Read `guidance`; compare its complete hash with `guidance.json` beside this
    skill. Use returned current documents if they differ. Discover tools/schemas
-   through MCP or `sfxchat tools`; CLI calls use `sfxchat call <operation> --input
-   <request.json>`. Select or create an explicit project and session. The visible
-   UI project is not the agent's workflow context.
+   through `sfxchat tools [operation]`; CLI calls use `sfxchat call <operation> --input
+   <request.json>`. Select or create an explicit project. Sessions are optional job labels. The visible
+   UI project is not the agent's workflow context. Read `workspace_selection`
+   with projectId for a user-selected asset, review or comparison tray. Pass
+   `after` with its cursor and `wait` in seconds to wait for the next selection.
+   Append `--media-out <new-file>` for WAV listening copies or PNG spectrograms.
+   Use your host's audio input for listening and remove scratch files afterward.
 2. Load only relevant references, using `guidance` with `topics` (filename or stem).
    Omitting topics remains the complete response. For music read [composition](references/music-craft.md)
    and [arranging](references/arranging.md); for local sound sources read

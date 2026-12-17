@@ -1,6 +1,6 @@
 # Local agent sound workbench
 
-SfxChat 0.2 includes a console command and stdio MCP server for Windows x64 and Linux x64. Both use
+SfxChat includes a CLI for Windows x64 and Linux x64. It uses
 the desktop app's library, credentials, jobs, and audition UI. No separate Node
 installation, API key arguments, daemon, or remote service is required. The desktop
 starts on demand and stays open when clients disconnect; closing it cancels active
@@ -17,11 +17,11 @@ use Windows paths; on Linux pass paths such as `/home/me/game`.
 ```powershell
 sfxchat help
 sfxchat skill install --scope project --project C:\work\game --target codex --target claude --dry-run
-sfxchat skill install --scope project --project C:\work\game --target codex --target claude --mcp
-sfxchat skill install --scope user --target codex --target claude --mcp
+sfxchat skill install --scope project --project C:\work\game --target codex --target claude
+sfxchat skill install --scope user --target codex --target claude
 ```
 
-MCP registration occurs only with `--mcp`. The app's Settings → Agent integrations
+The app's Settings → Agent integrations
 provides the same install, preview, status, uninstall, conflict replacement, and
 connection status operations. Existing diagnostic logs remain in Settings. A custom
 skills parent is supported by `--directory C:\skills` or the custom directory field.
@@ -29,37 +29,25 @@ Use explicit `--scope project|user`; project scope requires `--project`. Custom
 folders are used exactly as supplied, with a `sfxchat` child. Named targets can be
 repeated, and duplicates are coalesced.
 
-| Scope | Codex skill | Claude Code skill | MCP configuration |
-| --- | --- | --- | --- |
-| Project | `<project>/.agents/skills/sfxchat` | `<project>/.claude/skills/sfxchat` | `<project>/.codex/config.toml`, `<project>/.mcp.json` |
-| User | `~/.agents/skills/sfxchat` | `~/.claude/skills/sfxchat` | `$CODEX_HOME/config.toml` (default `~/.codex`), `~/.claude.json` |
-
-Registration names the server `sfxchat` and points to the installed runtime and CLI
-using absolute paths. The Codex entry sets `tool_timeout_sec = 1900` so long
-`review_wait` calls fit (Codex otherwise ends tool calls after 60 seconds); an existing
-entry without it reports `different` and needs `--force` to update. Project
-registration is therefore machine-local: review before committing it to a team
-repository. Harness trust/restart requirements still apply.
-Moving/uninstalling the app invalidates those paths; rerun integration installation
-at the new location. App uninstall removes only its owned PATH entry (or, for the .deb,
-its `/usr/bin/sfxchat` link), not skills, harness configuration, or the audio library.
+Project installs use `.agents/skills/sfxchat` and `.claude/skills/sfxchat`.
+User installs use those directories under the user's home directory.
+From 0.5 the CLI is the sole agent interface. Upgrading leaves harness configuration
+alone. If an older version registered the server, remove the obsolete SfxChat entry
+in the harness settings, then preview and refresh the skill.
 
 ```powershell
-sfxchat skill status --scope project --project C:\work\game --target codex --mcp
-sfxchat skill uninstall --scope project --project C:\work\game --target codex --mcp
+sfxchat skill status --scope project --project C:\work\game --target codex
+sfxchat skill uninstall --scope project --project C:\work\game --target codex
 ```
 
-Identical installations do not write files. Differing skill files or an existing
-different `sfxchat` MCP entry fail before writing; `--force` explicitly replaces
-those items after backing them up beside the originals. Other harness entries are
-preserved. JSON whitespace may be reformatted; unrelated TOML text is retained.
-Unusual inline/quoted SfxChat TOML definitions require manual editing. All targets
+Identical installations do not write files. Differing skill files require `--force` and
+get a backup beside the original when replaced or removed. All targets
 are preflighted; concurrent edits are checked again before each write. If a later
 write fails, earlier writes may remain and their backups can be restored. Uninstall
-removes only known installed files and the requested server entry; custom files and
+removes only known installed files; custom files and
 backups remain. Use status after resolving any partial installation.
 
-## CLI and MCP
+## CLI
 
 ### Completing and archiving reviews
 
@@ -83,16 +71,7 @@ reopen reviews, with attribution retained in immutable history.
   completed/reopened, status, and changed cue keys), the current `review`, a `cursor` to
   pass as `afterRevision` next time, and `timedOut`. `wait` is seconds: default 50
   (under common client tool timeouts), up to 1800. An already-completed board satisfies
-  `until: "completed"` immediately. The in-app assistant does not get this tool.
-- Resources use `sfxchat://projects/{projectId}/reviews/{reviewId}`.
-  Read/open a review to observe it. Subscribe using the host's negotiated protocol:
-  modern `subscriptions/listen` or legacy `resources/subscribe`. An update notification
-  identifies the URI to read again. At most 128 reviews are watched per connection;
-  reading an evicted review restores its watch. Reconnect and read after interruption.
-  Host notification behavior varies; `review_wait` is the reliable fallback.
-
-Protocol reference: [MCP resources and subscriptions](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/server/resources.mdx).
-
+  `until: "completed"` immediately.
 ```powershell
 sfxchat status
 sfxchat guidance
@@ -101,23 +80,33 @@ sfxchat call projects_list
 sfxchat call project_create --json '{"name":"Game sound design"}'
 sfxchat call session_create --input C:\work\session.json
 sfxchat watch-review <projectId> <reviewId> [--from user|any] [--once]
-sfxchat mcp
 ```
 
 Normal results are one JSON object: `{ "ok": true, "result": ... }`. Failures are
 `{ "ok": false, "error": { "code": "...", "message": "..." } }` with exit code 1.
-Diagnostics never go to MCP stdout. Use JSON files to avoid shell quoting surprises.
+Use JSON files to avoid shell quoting surprises.
 `watch-review` is the exception: it holds one connection and prints JSON lines
 (`watch.started`, each review event, `watch.retrying` while the app is unreachable,
 then `watch.ended`) until the review is completed, or after the first events with `--once`.
-`tools` returns current descriptions and JSON schemas. MCP exposes those same names,
-structured results, PNG/audio content, and the `sfxchat://guidance` resource.
+`tools` returns current descriptions and JSON schemas.
+Use `sfxchat tools audio_listen` to fetch just one schema.
+Use `sfxchat call audio_listen --input region.json --media-out sample.wav` to
+save media separately. The CLI creates a new file exclusively, leaving the
+mapping, path, byte count and MIME type in JSON. This also works for
+`audio_compare`, `arrangement_preview` and `spectrogram_view` (PNG).
+Remove temporary files after consumption. Only claim to have heard the result
+if the host actually provided it to an audio-capable agent.
+
+Use `workspace_selection` with projectId for the visible view, selected asset,
+open review and the comparison tray’s excerpts. It returns a cursor. To wait
+for a change supply that cursor as `after` and `wait` in seconds (0–1800).
+A different project or disconnected renderer yields a null selection.
 
 Operations cover projects/sessions, generation and jobs, imports, library search and
 metadata, Playground ordering, analysis, trimming/loop derivatives, spectrograms,
-bounded audio clips, cue reviews, explicit playback, exports, and guidance. External
+bounded audio clips, cue reviews, playback status, exports, and guidance. External
 operations always carry the project/session context their schema requires. Switching
-the displayed project does not change a caller's context. Only review open/play
+the displayed project does not change a caller's context. Only review presentation
 intentionally switches the visible workspace. Concurrent UI switches can return
 `UI_BUSY`; retry after checking status. General library operations remain independent.
 
@@ -142,7 +131,7 @@ failed discovery are explicit errors, never automatic replacements of a pinned m
 `list_voice_models` discovers speech models only.
 `guidance` includes canonical voice references, roster/defaults,
 and schemas; read the applicable provider document before preparing speech. One shared
-vendor key is configured in Settings, never in CLI/MCP requests. Voice libraries,
+vendor key is configured in Settings, never in CLI requests. Voice libraries,
 review/export operations, and transcript search use the same scoped asset operations.
 
 ```powershell
@@ -150,7 +139,7 @@ sfxchat call list_voice_models --json '{"providerId":"elevenlabs","refresh":true
 sfxchat call list_voices --json '{"providerId":"elevenlabs","language":"en"}'
 ```
 
-MCP calls those same operations directly. Read the model-specific reference returned
+Read the model-specific reference returned
 by `guidance` before preparing speech: v4/v3 tags differ from legacy narration/Flash
 prompting, and supported controls change with the model. Per-request model selection
 preserves the user's Settings defaults and is frozen in admitted jobs.
@@ -160,7 +149,6 @@ Generation input has this envelope (replace IDs with real IDs):
 ```json
 {
   "projectId": "<project UUID>",
-  "sessionId": "<session UUID>",
   "requestId": "<new UUID retained by the caller>",
   "input": { "prompt": "One-shot ceramic token landing on oak, close dry clack with a short ring.", "count": 1, "duration": 2, "loop": false, "influence": 0.3 }
 }
@@ -212,7 +200,7 @@ per-note motion, timing variations and cyclic automation.
    `clip` or `automation` edit replaces or appends one item by ID. Use
    `removeFromTrack` to delete one item. Keep an audition with
    `arrangement_keep_preview` or use `arrangement_edit` to write without a take.
-5. Queue `arrangement_render` with a session and request ID. For a family of
+5. Queue `arrangement_render` with a request ID. For a family of
    takes use an explicit seed and up to 16 variations. An arrangement with
    no seed-sensitive parts will repeat unchanged. Inspect `arrangement_job`
    and listen before recommending. Use `arrangement_export` for a portable
@@ -234,8 +222,7 @@ board with `set_playground` like any other sound.
 ## Listening and revisions
 
 These local operations share the editor, library and review data. Specify
-`projectId` on each call. For an external host the audio is an MCP audio block
-or base64 WAV in the CLI result's `media`. Check that the host actually passes
+`projectId` on each call. The CLI returns a WAV file with `--media-out` or base64 in `media`. Check that the host actually passes
 it to the model. A successful operation alone is no listening evidence.
 
 - `search_assets` with `compact:true` returns `items`, `total`, `nextOffset`
@@ -314,7 +301,7 @@ the current draft immediately, including pending notes and other edits. Save rev
 also saves edits independently of a decision. Failed saves retain the draft and
 surface revision conflicts for reconciliation.
 
-`review_open` never autoplays. CLI/MCP and assistant tools have no playback start
+`review_open` never autoplays. CLI operations have no playback start
 or stop controls. Users click Play/Pause and Stop in a review card; Loop is an
 optional user checkbox, off on opening a review, that changes live. A looped loop
 render plays its intro once, then repeats its recorded loop region. A single WebAudio
@@ -347,8 +334,7 @@ software licenses do not establish media rights.
 
 ## Guidance
 
-`resources/skill/references` is the maintained source for both the internal assistant
-and installed skill. Builds embed that text in the app and CLI and package complete
+`resources/skill/references` is the maintained source for the installed CLI skill. Builds embed that text in the app and CLI and package complete
 references with a SHA-256 version file. `sfxchat guidance` returns the current hash,
 all documents, configured provider IDs/models/readiness, and supported control
 schemas. No keys or OAuth tokens are returned. The skill instructs agents to compare
@@ -360,9 +346,10 @@ See [Chimera migration](chimera-integration.md), [encoder/runtime provenance](re
 
 Reviews and the regular Playground are project-scoped and shared across conversations.
 Review operations, export_review and set_playground need no sessionId; project-scoped
-operations ignore one that belongs to the same project. Conversation attribution remains
-required for generation, jobs, imports, trims and asset updates.
-`session_delete` permanently removes a conversation's messages and job/tool history while
+operations ignore one that belongs to the same project. Session attribution is optional for production.
+With no session ID, job queries cover the project. Requests that omit it
+reuse their initial session on replay, even after the user starts a new one.
+`session_delete` permanently removes a session's archived messages and job history while
 retaining project audio, reviews and Playground. `project_delete` removes its workspace
 records, including reviews/history and library records. Original media files remain on
 disk. Use deletion only on explicit user intent; active work must finish first.

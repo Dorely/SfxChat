@@ -39,7 +39,7 @@ entitlement, voice compatibility, perceptual quality, or a fixed price. Provider
 | `eleven_flash_v2` | Fast English speech. Sparse breaks; word-level phoneme SSML is documented for this exact ID. Prefer CMU Arpabet with stress marks; IPA is also documented. No expressive tags. | Stability/similarity/speed; up to 30,000 characters. |
 | `eleven_turbo_v2_5`, `eleven_turbo_v2` | Deprecated legacy low-latency choices, only if still returned. Prefer Flash v2.5/v2 respectively for new work; preserve an explicitly requested legacy choice. Plain script and sparse breaks; do not assume Flash v2 phoneme support for Turbo. | Stability/similarity/speed; up to 40,000/30,000 characters respectively. |
 | `eleven_v4_turbo`, `eleven_v3_conversational` | Realtime Text to Dialogue WebSocket models. Explain the transport limitation if requested. | `selectable:false`; SfxChat does not implement their transport. |
-| Newly discovered TTS ID | `guidanceStatus:"generic"`: plain spoken text only. Do not infer tag, IPA, SSML, clone, accent, or tuning behavior from a model name or marketing description. Use current official documentation when the harness can browse; the internal assistant cannot add specialized support itself. | No tuning controls or markup; at most 10,000 characters, reduced by a smaller returned limit. |
+| Newly discovered TTS ID | `guidanceStatus:"generic"`: plain spoken text only. Do not infer tag, IPA, SSML, clone, accent, or tuning behavior from a model name or marketing description. Use current official documentation when the harness can browse. | No tuning controls or markup; at most 10,000 characters, reduced by a smaller returned limit. |
 
 Live availability and lower returned character limits take precedence over this table.
 Missing limits use conservative reviewed bounds; deprecated free/subscriber limit fields
@@ -120,11 +120,11 @@ purchase; provider advice to experiment never authorizes extra candidates or ret
 
 ## Worked requests (original examples)
 
-These are `generate_voice` fields. CLI/MCP also require actual `projectId`, `sessionId`,
+These are `generate_voice` fields. The CLI also requires actual `projectId`
 and a fresh `requestId` per authorized purchase. Replace IDs from the app. These
 recipes do not authorize an example batch.
 
-MCP discovery and selection (CLI calls use the same operation names and JSON):
+CLI discovery and selection
 
 ```json
 {"providerId":"elevenlabs","refresh":true}

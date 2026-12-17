@@ -4,7 +4,7 @@ import { Exporter } from './exporter';
 import { startBridge, operationError } from './bridge';
 import { RendererPort } from './ui-port';
 import { installIntegration } from '../shared/install';
-import { helperName, runtimeName, windows } from '../shared/platform';
+import { helperName, windows } from '../shared/platform';
 import { WorkbenchError } from '../shared/workbench';
 import { createHash, randomUUID } from 'node:crypto';
 import { app, BrowserWindow, dialog, ipcMain, protocol, safeStorage, shell } from 'electron';
@@ -18,25 +18,16 @@ import { loadSoundfont } from './soundfont';
 import { midiDurationSeconds } from '../shared/midi';
 import { WorkbenchService, type ServicePorts } from './service';
 import { SecureStore } from './providers/secrets';
-import { CodexAuth } from './providers/auth';
-import { CodexClient, DEFAULT_MODEL } from './providers/codex';
-import { resolveChatModel } from '../shared/chat-models';
 import { ElevenLabsClient } from './providers/elevenlabs';
 import { ElevenLabsModels, isModelAccessRejection } from './providers/elevenlabs-models';
 import { LATEST_MODEL } from '../shared/elevenlabs-models';
 import { ElevenLabsMusicClient } from './providers/elevenlabs-music';
 import { GeminiMusicClient } from './providers/gemini-music';
-import { ChatRegistry, type ResolvedChatTarget } from './chat-registry';
 import { MusicRegistry } from './music-registry';
 import { ProviderKeys } from './provider-keys';
 import { VoiceRegistry } from './voice-registry';
 import { VoiceClient } from './providers/voice';
 import { VOICE_MODELS } from '../shared/voice-models';
-import { AnthropicClient } from './providers/generic/anthropic';
-import { ChatCompletionsClient, toChatMessages, toResponsesOutput } from './providers/generic/chat';
-import { GenericResponsesClient } from './providers/generic/responses';
-import { capabilityNote, toolsForModel } from './providers/generic/capabilities';
-import { tools } from './assistant';
 import { commandSchemas, idSchema } from './validation';
 import { DiagnosticLog, redactText } from './diagnostics';
 import { diagnosticError } from './providers/errors';
@@ -48,7 +39,6 @@ const browserMode = !app.isPackaged && process.env.SFXCHAT_BROWSER === '1';
 let browserHost: Awaited<ReturnType<typeof startBrowserHost>> | null = null;
 let window: BrowserWindow | null = null;
 let service: WorkbenchService | null = null;
-let auth: CodexAuth | null = null;
 let quitting = false;
 let operations: Operations | null = null;
 let bridge: Awaited<ReturnType<typeof startBridge>> | null = null;
@@ -107,15 +97,12 @@ void acquireInstanceLock().then(acquired => {
     const root = app.getPath('userData'); await mkdir(root, { recursive: true });
     diagnostics.record('app.started', { version: app.getVersion(), packaged: app.isPackaged });
     const store = new Store(join(root, 'library.sqlite'), changed);
-    const media = new MediaLibrary(join(root, 'originals'), join(root, 'chat-media'));
+    const media = new MediaLibrary(join(root, 'originals'));
     const secrets = new SecureStore({ directory: join(root, 'secrets'), encrypt: value => safeStorage.encryptString(value), decrypt: value => safeStorage.decryptString(value), isAvailable: () => safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text') });
-    auth = new CodexAuth({ store: secrets, openExternal: url => shell.openExternal(url), onChange: status => { if (status.error) diagnostics.record('auth.failed', { message: status.error }); changed(); } });
     let credentialError: string | null = null;
-    try { await auth.initialize(); } catch (error) { credentialError = safeError(error); }
-    const codex = new CodexClient(); const eleven = new ElevenLabsClient();
+    const eleven = new ElevenLabsClient();
     const elevenMusic = new ElevenLabsMusicClient(); const geminiMusic = new GeminiMusicClient();
     const providerKeys = new ProviderKeys(store, secrets);
-    const registry = new ChatRegistry(store, secrets, providerKeys);
     const elevenModels = new ElevenLabsModels();
     const music = new MusicRegistry(store, providerKeys, elevenModels);
     const voiceClient = new VoiceClient();
@@ -137,45 +124,13 @@ void acquireInstanceLock().then(acquired => {
         }
       }
     };
-    const model = () => resolveChatModel(store.setting('chat-model', DEFAULT_MODEL));
-    const listeningTarget = (target: ResolvedChatTarget) => {
-      const audio = target.kind === 'anthropic' ? false : target.record?.audio ?? 'unknown';
-      const identity = [target.selectionId, target.kind, target.provider?.id, target.provider?.baseUrl, target.slug, audio];
-      return { key: createHash('sha256').update(JSON.stringify(identity)).digest('hex'), label: target.modelLabel, audio };
-    };
     const livePorts: ServicePorts = {
-      listeningTarget: async () => listeningTarget(await registry.resolveActive()),
       settings: async () => {
         let keys: import('../shared/types').ProviderKeyStatus[] = [];
         try { keys = await providerKeys.status(); } catch (error) { credentialError = safeError(error); }
         const elevenLabsReady = keys.find(k => k.id === 'elevenlabs')?.ready ?? false;
         const geminiReady = keys.find(k => k.id === 'gemini')?.ready ?? false;
-        const active = registry.activeSelection();
-        return { codexReady: auth!.status.ready, loginPending: auth!.status.pending, elevenLabsReady, geminiReady, providerKeys: keys, voiceProviders: await voice.entries(keys), activeVoiceId: voice.activeId(), secureStorageAvailable: await secrets.available(), model: model(), error: auth!.status.error ?? credentialError, chatModels: registry.options(), activeChat: active, providers: registry.providers(), musicProviders: await music.entries(keys), activeMusicId: music.activeId() };
-      },
-      chat: async options => {
-        const target = await registry.resolveActive();
-        if (listeningTarget(target).key !== options.target) throw new Error('Chat selection changed or is unavailable. Select the intended model again.');
-        const timeout = AbortSignal.timeout(180_000);
-        const signal = AbortSignal.any([options.signal, timeout]);
-        if (target.kind === 'codex') {
-          const filtered = toolsForModel({ vision: true, audio: 'unknown' }, tools) as unknown[];
-          return codex.streamChat({ model: target.slug, input: options.input, instructions: options.instructions + '\nAudio input is unverified. Only report observations if you receive an audible attachment.', tools: filtered, effort: target.effort, token: await auth!.getAccessToken(), signal, onText: options.onText });
-        }
-        const key = target.provider ? await registry.providerKey(target.provider.id) : null;
-        const capabilities = { vision: target.record?.vision ?? 'unknown', audio: listeningTarget(target).audio };
-        const filtered = toolsForModel(capabilities, tools);
-        const note = capabilityNote(capabilities);
-        const instructions = note ? `${options.instructions}\n${note}` : options.instructions;
-        if (target.kind === 'anthropic') {
-          const maxTokens = target.record?.maxTokens ?? 8192;
-          return new AnthropicClient({ baseUrl: target.provider!.baseUrl, apiKey: key }).streamChat({ model: target.slug, input: options.input, instructions, tools: filtered, maxTokens, signal, onText: options.onText });
-        }
-        if (target.kind === 'responses') {
-          return new GenericResponsesClient({ baseUrl: target.provider!.baseUrl, apiKey: key }).streamChat({ model: target.slug, input: options.input, instructions, tools: filtered, effort: target.effort || undefined, signal, onText: options.onText });
-        }
-        const result = await new ChatCompletionsClient({ baseUrl: target.provider!.baseUrl, apiKey: key }).streamChat({ model: target.slug, messages: toChatMessages(options.input, instructions), tools: filtered, effort: target.effort || undefined, signal, onText: options.onText });
-        return { output: toResponsesOutput(result.text, result.calls), calls: result.calls, usage: result.usage, requestId: result.requestId };
+        return { elevenLabsReady, geminiReady, providerKeys: keys, voiceProviders: await voice.entries(keys), activeVoiceId: voice.activeId(), secureStorageAvailable: await secrets.available(), error: credentialError, musicProviders: await music.entries(keys), activeMusicId: music.activeId() };
       },
       generateEffect: async (input, signal) => {
         const key = await providerKeys.get('elevenlabs');
@@ -252,7 +207,6 @@ void acquireInstanceLock().then(acquired => {
       return await loadSoundfont(bundledSoundfont);
     };
     operations = new Operations(service, rendererPort, exporter, () => loadSoundfont(store.setting('soundfont-path', '') || bundledSoundfont));
-    service.operation = (name, args) => operations!.call(name, args);
     bridge = await startBridge(root, helper, operations);
     const context = (id: string) => ({ projectId: store.conversation(id).projectId, sessionId: id });
 
@@ -274,15 +228,6 @@ void acquireInstanceLock().then(acquired => {
           const bytes = await readFile(media.path(asset));
           return bytesResponse(bytes, AUDIO_MIME[asset.format], request);
         }
-        if (url.hostname === 'chat') {
-          const [messageId, attachmentId] = url.pathname.slice(1).split('/');
-          if (!messageId || !attachmentId) return new Response(null, { status: 404 });
-          const message = store.message(idSchema.parse(messageId), store.activeProjectId());
-          const attachment = (message.attachments ?? []).find(entry => entry.id === idSchema.parse(attachmentId));
-          if (!attachment) return new Response(null, { status: 404 });
-          const bytes = await readFile(media.chatAttachmentPath(attachment.id, attachment.kind === 'image' ? 'png' : 'wav'));
-          return bytesResponse(bytes, attachment.mediaType, request);
-        }
         return new Response(null, { status: 404 });
       } catch { return new Response(null, { status: 404 }); }
     };
@@ -294,20 +239,19 @@ void acquireInstanceLock().then(acquired => {
         try {
           // An AppImage mounts at a new temporary path on every launch, so agent configs would point nowhere.
           if (process.env.APPIMAGE) throw new WorkbenchError('UNSUPPORTED_INSTALL', 'Agent integration needs a stable install path. Install the .deb package to connect agents.');
-          return { ok: true, result: await installIntegration(input, join(agentRoot, runtimeName), join(agentRoot, 'cli.cjs')) };
+          return { ok: true, result: await installIntegration(input) };
         } catch (e) { return operationError(e); }
       },
       chooseDirectory: async () => { const result = await dialog.showOpenDialog(window!, { properties: ['openDirectory'] }); return result.canceled ? null : result.filePaths[0]; },
       uiReady: () => rendererPort!.markReady(), uiAcknowledge: (id, error) => rendererPort!.acknowledge(id, error),
+      selectionReport: selection => rendererPort!.select(selection),
       playbackReport: (id, state) => { store.requireConversation(id); rendererPort!.report(id, state); },
       snapshot: () => service!.snapshot(), createConversation: () => store.createConversation(),
       renameConversation: (id, title) => { store.renameConversation(id, title, 'user'); },
       createProject: name => { const project = store.createProject(name); store.setActiveProject(project.id); store.ensureConversation(project.id); return project; },
       renameProject: (id, name) => store.renameProject(id, name),
       setActiveProject: id => { store.setActiveProject(id); store.ensureConversation(id); },
-      chatContext: (id, draft) => service!.chatContext(id, draft),
       openLogs: async () => { const directory = join(root, 'logs'); await mkdir(directory, { recursive: true }); const error = await shell.openPath(directory); if (error) throw new Error(error); },
-      sendMessage: (id, text) => service!.sendMessage(id, text), cancelTurn: id => service!.cancelTurn(id),
       generate: (id, input) => operations!.call('generate_sounds', { ...context(id), requestId: randomUUID(), input }, 'user').then(requireAdmission), cancelJob: id => operations!.call('cancel_job', { ...context(store.job(id).conversationId), id }, 'user'),
       generateMusic: (id, input) => { const { kind: _kind, ...fields } = input; return operations!.call('generate_music', { ...context(id), requestId: randomUUID(), input: fields }, 'user').then(requireAdmission); },
       generateVoice: (id, input) => { const { kind: _kind, ...fields } = input; return operations!.call('generate_voice', { ...context(id), requestId: randomUUID(), input: fields }, 'user').then(requireAdmission); },
@@ -347,15 +291,6 @@ void acquireInstanceLock().then(acquired => {
         // The native save dialog already confirmed replacing an existing file.
         if (!result.canceled && result.filePath) await operations!.call('export_asset', { projectId: asset.projectId, id, destination: result.filePath, format, oggQuality, overwrite: true }, 'user');
       },
-      startLogin: () => auth!.startLogin(), cancelLogin: () => auth!.cancelLogin(), logout: () => auth!.logout(),
-      saveModel: value => { const resolved = resolveChatModel(value); store.setSetting('chat-model', resolved); registry.setActive(`codex:${resolved}`, registry.activeSelection().effort || 'medium'); },
-      saveChatProvider: async input => { const provider = await registry.saveProvider(input); changed(); return provider; },
-      deleteChatProvider: async id => { await registry.deleteProvider(id); changed(); },
-      listChatModels: providerId => registry.listModels(providerId),
-      testChatModel: input => registry.testModel(input),
-      saveChatModel: async input => { const record = await registry.saveModel(input); changed(); return record; },
-      deleteChatModel: async id => { await registry.deleteModel(id); changed(); },
-      setActiveChat: input => { const selection = registry.setActive(input.modelId, input.effort); store.setSetting('chat-model', selection.modelId.startsWith('codex:') ? selection.modelId.slice(6) : selection.modelId); changed(); return selection; },
       saveMusicProvider: async input => { const provider = await music.saveProvider(input); changed(); return provider; },
       deleteMusicProvider: async id => { await music.deleteProvider(id); changed(); },
       setActiveMusic: id => { const active = music.setActive(id); changed(); return active; }
@@ -400,7 +335,7 @@ void acquireInstanceLock().then(acquired => {
   app.on('before-quit', event => {
     if (quitting) return; event.preventDefault(); quitting = true;
     rendererPort?.unavailable();
-    void Promise.all([browserHost?.close(), bridge?.close(), operations?.close(), service?.shutdown(), auth?.cancelLogin()]).finally(() => { if (eventTimer) clearTimeout(eventTimer); service?.store.close(); app.quit(); });
+    void Promise.all([browserHost?.close(), bridge?.close(), operations?.close(), service?.shutdown()]).finally(() => { if (eventTimer) clearTimeout(eventTimer); service?.store.close(); app.quit(); });
   });
 });
 

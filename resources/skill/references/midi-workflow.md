@@ -1,7 +1,7 @@
 # Composing with the workbench
 
-How `compose_midi` fits the SfxChat workflow, for the app assistant and for CLI/MCP agents. It is
-the only generation path that needs no provider, key, or spend: the notes *are* the artifact, and
+How `compose_midi` fits the SfxChat workflow, for CLI agents. It is
+a generation path that needs no provider, key, or spend: the notes *are* the artifact, and
 the app writes them to a Standard MIDI File that plays through the bundled General MIDI bank.
 
 ## The call

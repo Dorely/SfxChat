@@ -5,11 +5,11 @@ import Icon from './Icon';
 export default function AgentSettings() {
   const [directory, setDirectory] = useState('');
   const [scope, setScope] = useState<'project' | 'user'>('project'); const [project, setProject] = useState('');
-  const [codex, setCodex] = useState(true), [claude, setClaude] = useState(false), [mcp, setMcp] = useState(false), [force, setForce] = useState(false);
+  const [codex, setCodex] = useState(true), [claude, setClaude] = useState(false), [force, setForce] = useState(false);
   const [result, setResult] = useState(''), [busy, setBusy] = useState(false);
   const run = async (action: InstallationInput['action'], dryRun = false) => {
     setBusy(true); try {
-      const response = await window.sfx.installIntegration({ action, scope, targets: [...(codex ? ['codex' as const] : []), ...(claude ? ['claude' as const] : [])], projectDirectory: project || undefined, directory: directory || undefined, skill: true, mcp, force, dryRun });
+      const response = await window.sfx.installIntegration({ action, scope, targets: [...(codex ? ['codex' as const] : []), ...(claude ? ['claude' as const] : [])], projectDirectory: project || undefined, directory: directory || undefined, force, dryRun });
       setResult(response.ok ? JSON.stringify(response.result, null, 2) : response.error?.message ?? 'Installation failed.');
     } catch (e) { setResult(e instanceof Error ? e.message : 'Installation failed.'); } finally { setBusy(false); }
   };
@@ -23,7 +23,6 @@ export default function AgentSettings() {
     <div className="check-grid">
       <label className="check-row"><input type="checkbox" checked={codex} onChange={e => setCodex(e.target.checked)} /> Codex</label>
       <label className="check-row"><input type="checkbox" checked={claude} onChange={e => setClaude(e.target.checked)} /> Claude Code</label>
-      <label className="check-row"><input type="checkbox" checked={mcp} onChange={e => setMcp(e.target.checked)} /> Also register MCP</label>
       <label className="check-row"><input type="checkbox" checked={force} onChange={e => setForce(e.target.checked)} /> Replace conflicting SfxChat files (backup kept)</label>
     </div>
     <div className="button-row">

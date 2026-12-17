@@ -46,7 +46,7 @@ const notes = `## Install
 
 - **Windows x64:** run \`SfxChat-Setup-${version}.exe\`. The installer is unsigned, so SmartScreen may ask you to choose **More info → Run anyway**.
 - **Debian/Ubuntu x64:** \`sudo apt install ./SfxChat-${version}-amd64.deb\`, then open SfxChat from the app menu. Installs the \`sfxchat\` agent CLI.
-- **Other Linux x64:** \`chmod +x SfxChat-${version}-x86_64.AppImage\` and run it (needs FUSE 2, e.g. \`libfuse2\`). Agent CLI/MCP integration needs the .deb.
+- **Other Linux x64:** \`chmod +x SfxChat-${version}-x86_64.AppImage\` and run it (needs FUSE 2, e.g. \`libfuse2\`). Agent CLI integration needs the .deb.
 
 Saving API keys on Linux needs a running Secret Service keyring such as GNOME Keyring or KWallet.
 

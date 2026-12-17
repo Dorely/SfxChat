@@ -368,7 +368,7 @@ export function floatWav(channels: Float32Array[], sampleRate: number): Buffer {
   return bytes;
 }
 
-/** Renders a bounded mono 16-bit PCM WAV window for attachment to a chat model. */
+/** Renders a bounded mono 16-bit PCM WAV window for external agents. */
 export async function renderClip(audio: DecodedAudio, input: ClipOptions): Promise<ClipRender> {
   const totalFrames = audio.channels[0].length;
   const { startFrame, endFrame } = interval(audio, input.startSeconds ?? 0, input.endSeconds ?? totalFrames / audio.sampleRate);

@@ -2,7 +2,7 @@ import type { SavedComparison, Annotation } from '../shared/listening';
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import { WorkbenchError, type ReviewBoard, type ReviewContent } from '../shared/workbench';
-import type { Asset, AssetKind, AssetUpdate, ChatAttachment, Conversation, AnyGenerationInput, Job, Message, Project, TitleSource } from '../shared/types';
+import type { Asset, AssetKind, AssetUpdate, Conversation, AnyGenerationInput, Job, Project, TitleSource } from '../shared/types';
 
 const now = () => new Date().toISOString();
 const decode = <T>(row: unknown): T => JSON.parse((row as { json: string }).json) as T;
@@ -32,21 +32,18 @@ export class Store {
     this.db.pragma('journal_mode = WAL');
     this.db.pragma('foreign_keys = ON');
     const version = this.db.pragma('user_version', { simple: true }) as number;
-    if (version > 6) { this.db.close(); throw new Error('This library was created by a newer SfxChat version.'); }
+    if (version > 7) { this.db.close(); throw new Error('This library was created by a newer SfxChat version.'); }
     if (version === 0) this.db.transaction(() => {
       // Fresh library gets the complete v2 shape. project_id carries no REFERENCES clause so a
       // fresh and an upgraded database stay structurally identical.
       this.db.exec(`
         CREATE TABLE projects (id TEXT PRIMARY KEY, json TEXT NOT NULL);
         CREATE TABLE conversations (id TEXT PRIMARY KEY, json TEXT NOT NULL, project_id TEXT NOT NULL DEFAULT '');
-        CREATE TABLE messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id), json TEXT NOT NULL);
         CREATE TABLE assets (id TEXT PRIMARY KEY, json TEXT NOT NULL, project_id TEXT NOT NULL DEFAULT '');
         CREATE VIRTUAL TABLE asset_search USING fts5(id UNINDEXED, text, tokenize='unicode61');
         CREATE TABLE jobs (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id), status TEXT NOT NULL, json TEXT NOT NULL);
         CREATE TABLE playground (conversation_id TEXT PRIMARY KEY REFERENCES conversations(id), json TEXT NOT NULL);
         CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-        CREATE TABLE tool_calls (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id), name TEXT NOT NULL, args TEXT NOT NULL, status TEXT NOT NULL, result TEXT);
-        CREATE TABLE turns (conversation_id TEXT PRIMARY KEY REFERENCES conversations(id), status TEXT NOT NULL);
         PRAGMA user_version = 2;
       `);
       const project: Project = { id: randomUUID(), name: DEFAULT_PROJECT_NAME, createdAt: now() };
@@ -95,6 +92,8 @@ export class Store {
         CREATE TABLE arrangement_jobs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), request_id TEXT NOT NULL UNIQUE, json TEXT NOT NULL);
         PRAGMA user_version = 6;`);
     })();
+    // v7 no longer creates chat-only tables. Keep existing ones private and untouched.
+    if (version < 7) this.db.pragma('user_version = 7');
     this.db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS listening_search USING fts5(project UNINDEXED, review UNINDEXED, asset UNINDEXED, note UNINDEXED, text, tokenize='unicode61')");
   }
   notify() { this.changed(); }
@@ -153,6 +152,10 @@ export class Store {
     this.review(id, projectId);
     return this.db.prepare('SELECT json FROM review_history WHERE review_id=? AND revision>=? ORDER BY revision').all(id, from).map(normalizeReview);
   }
+  requestSession(id: string, projectId: string) {
+    const row = this.db.prepare('SELECT session_id FROM external_requests WHERE id=? AND project_id=?').get(id, projectId) as { session_id: string } | undefined;
+    return row?.session_id;
+  }
   beginExternal(id: string, projectId: string, sessionId: string, operation: string, args: string) {
     const old = this.db.prepare('SELECT * FROM external_requests WHERE id=?').get(id) as { project_id: string; session_id: string; operation: string; args: string } | undefined;
     if (old) {
@@ -209,9 +212,9 @@ export class Store {
   }
   conversation(id: string): Conversation {
     const row = this.db.prepare('SELECT json, project_id FROM conversations WHERE id=?').get(id);
-    if (!row) throw new Error('Conversation not found.'); return decodeConversation(row);
+    if (!row) throw new Error('Session not found.'); return decodeConversation(row);
   }
-  requireConversation(id: string) { if (!this.db.prepare('SELECT 1 FROM conversations WHERE id=?').get(id)) throw new Error('Conversation not found.'); }
+  requireConversation(id: string) { if (!this.db.prepare('SELECT 1 FROM conversations WHERE id=?').get(id)) throw new Error('Session not found.'); }
   /** Guarantees the project holds at least one conversation and returns its id. */
   ensureConversation(projectId: string): string {
     this.project(projectId);
@@ -221,7 +224,7 @@ export class Store {
   createConversation(projectId?: string): string {
     const project = projectId ?? this.activeProjectId();
     this.project(project);
-    const c: Conversation = { id: randomUUID(), title: 'New conversation', createdAt: now(), projectId: project, titleSource: 'default' };
+    const c: Conversation = { id: randomUUID(), title: 'Project session', createdAt: now(), projectId: project, titleSource: 'default' };
     this.db.prepare('INSERT INTO conversations (id,project_id,json) VALUES (?,?,?)').run(c.id, c.projectId, JSON.stringify(c));
     this.changed(); return c.id;
   }
@@ -231,33 +234,6 @@ export class Store {
     this.db.prepare('UPDATE conversations SET json=? WHERE id=?').run(JSON.stringify(renamed), id);
     this.changed(); return renamed;
   }
-  /** Auto-names an untouched session from its first message; an explicit title always wins. */
-  titleConversation(id: string, title: string) {
-    const c = this.conversation(id);
-    if (c.title !== 'New conversation' || (c.titleSource ?? 'default') !== 'default') return;
-    c.title = title.slice(0, TITLE_MAX); c.titleSource = 'default';
-    this.db.prepare('UPDATE conversations SET json=? WHERE id=?').run(JSON.stringify(c), id);
-  }
-  messages(projectId?: string): Message[] {
-    return (projectId
-      ? this.db.prepare(`SELECT json FROM messages WHERE ${IN_PROJECT} ORDER BY rowid`).all(projectId)
-      : this.db.prepare('SELECT json FROM messages ORDER BY rowid').all()).map(decode<Message>);
-  }
-  addMessage(conversationId: string, role: Message['role'], text: string, status: Message['status'] = 'completed', attachments?: ChatAttachment[]): Message {
-    this.requireConversation(conversationId);
-    const message: Message = { id: randomUUID(), conversationId, role, text, status, createdAt: now(), ...(attachments?.length ? { attachments } : {}) };
-    this.db.prepare('INSERT INTO messages VALUES (?,?,?)').run(message.id, conversationId, JSON.stringify(message));
-    this.changed(); return message;
-  }
-  /** Project-scoped message lookup for attachment serving; other projects fail like missing ones. */
-  message(id: string, projectId: string): Message {
-    const row = this.db.prepare('SELECT json, conversation_id FROM messages WHERE id=?').get(id) as { json: string; conversation_id: string } | undefined;
-    if (!row) throw new Error('Message not found.');
-    const conversation = this.db.prepare('SELECT project_id FROM conversations WHERE id=?').get(row.conversation_id) as { project_id: string } | undefined;
-    if (!conversation || conversation.project_id !== projectId) throw new Error('Message not found.');
-    return decode<Message>(row);
-  }
-  updateMessage(message: Message) { this.db.prepare('UPDATE messages SET json=? WHERE id=?').run(JSON.stringify(message), message.id); this.changed(); }
   assets(projectId?: string): Asset[] {
     return (projectId
       ? this.db.prepare('SELECT json, project_id FROM assets WHERE project_id=? ORDER BY rowid DESC').all(projectId)
@@ -282,11 +258,10 @@ export class Store {
     })();
     this.changed();
   }
-  updateAsset(id: string, patch: AssetUpdate, projectId: string, conversationId?: string): Asset {
+  updateAsset(id: string, patch: AssetUpdate, projectId: string): Asset {
     const asset = { ...this.asset(id, projectId), ...patch };
     this.db.transaction(() => {
       this.db.prepare('UPDATE assets SET json=? WHERE id=?').run(JSON.stringify(asset), id); this.indexAsset(asset);
-      if (conversationId) this.addMessage(conversationId, 'tool', `Updated “${asset.name}”: ${Object.keys(patch).join(', ')}.`);
     })();
     this.changed(); return asset;
   }
@@ -331,7 +306,12 @@ export class Store {
   deleteConversation(id: string) {
     this.conversation(id);
     this.db.transaction(() => {
-      for (const table of ['messages', 'tool_calls', 'turns', 'jobs']) this.db.prepare(`DELETE FROM ${table} WHERE conversation_id=?`).run(id);
+      this.db.prepare('DELETE FROM jobs WHERE conversation_id=?').run(id);
+      // Upgraded libraries retain their original transcripts until the owning session is deleted.
+      for (const table of ['messages', 'tool_calls', 'turns']) {
+        if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table))
+          this.db.prepare(`DELETE FROM ${table} WHERE conversation_id=?`).run(id);
+      }
       this.db.prepare('DELETE FROM external_requests WHERE session_id=?').run(id);
       this.db.prepare('DELETE FROM settings WHERE key IN (?,?)').run(`history/${id}`,`audio-target/${id}`);
       this.db.prepare('DELETE FROM conversations WHERE id=?').run(id);
@@ -365,7 +345,7 @@ export class Store {
   job(id: string): Job {
     const row = this.db.prepare('SELECT json FROM jobs WHERE id=?').get(id); if (!row) throw new Error('Generation not found.'); return normalizeJob(decode<Job>(row));
   }
-  createJobs(conversationId: string, input: AnyGenerationInput, kind: AssetKind, toolCallId?: string): Job[] {
+  createJobs(conversationId: string, input: AnyGenerationInput, kind: AssetKind, requestKey: string): Job[] {
     this.requireConversation(conversationId);
     const jobs: Job[] = [];
     this.db.transaction(() => {
@@ -373,20 +353,10 @@ export class Store {
         const job: Job = { id: randomUUID(), conversationId, kind, status: 'queued', input: 'count' in input ? { ...input, count: 1 } : input, assetId: null, error: null, createdAt: now() };
         this.db.prepare('INSERT INTO jobs VALUES (?,?,?,?)').run(job.id, conversationId, job.status, JSON.stringify(job)); jobs.push(job);
       }
-      if (toolCallId?.startsWith('external:')) {
-        const row = this.db.prepare('SELECT result FROM external_requests WHERE id=?').get(toolCallId) as { result: string };
-        const result = JSON.parse(row.result);
-        result.jobIds.push(...jobs.map(j => j.id));
-        this.db.prepare('UPDATE external_requests SET result=? WHERE id=?').run(JSON.stringify(result), toolCallId);
-        // Internal assistant admission records the caller ID before queueing. Keep its
-        // recoverable job IDs in the same transaction as each admitted batch.
-        this.db.prepare("UPDATE tool_calls SET result=? WHERE conversation_id=? AND status='waiting' AND json_extract(result,'$.requestId')=?")
-          .run(JSON.stringify({ ...result, requestId: toolCallId.slice(9) }), conversationId, toolCallId.slice(9));
-      } else if (toolCallId) {
-        const row = this.db.prepare('SELECT result FROM tool_calls WHERE id=?').get(toolCallId) as { result: string | null } | undefined;
-        const earlier = row?.result ? JSON.parse(row.result).jobIds ?? [] : [];
-        this.db.prepare('UPDATE tool_calls SET status=?,result=? WHERE id=?').run('waiting', JSON.stringify({ jobIds: [...earlier, ...jobs.map(j => j.id)] }), toolCallId);
-      }
+      const row = this.db.prepare('SELECT result FROM external_requests WHERE id=?').get(requestKey) as { result: string };
+      const result = JSON.parse(row.result);
+      result.jobIds.push(...jobs.map(j => j.id));
+      this.db.prepare('UPDATE external_requests SET result=? WHERE id=?').run(JSON.stringify(result), requestKey);
     })();
     this.changed(); return jobs;
   }
@@ -396,69 +366,10 @@ export class Store {
   }
   setting(key: string, fallback: string): string { return (this.db.prepare('SELECT value FROM settings WHERE key=?').get(key) as { value: string } | undefined)?.value ?? fallback; }
   setSetting(key: string, value: string) { this.db.prepare('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, value); this.changed(); }
-  beginTool(id: string, conversationId: string, name: string, args: string): { fresh: boolean; result: string | null } {
-    const existing = this.db.prepare('SELECT * FROM tool_calls WHERE id=?').get(id) as { conversation_id: string; name: string; args: string; result: string | null } | undefined;
-    if (existing) {
-      if (existing.conversation_id !== conversationId || existing.name !== name || existing.args !== args) throw new Error('Conflicting duplicate tool call.');
-      return { fresh: false, result: existing.result };
-    }
-    this.db.prepare('INSERT INTO tool_calls VALUES (?,?,?,?,?,NULL)').run(id, conversationId, name, args, 'running');
-    return { fresh: true, result: null };
-  }
-  finishTool(id: string, result: string) { this.db.prepare('UPDATE tool_calls SET status=?,result=? WHERE id=?').run('completed', result, id); }
-  waitTool(id: string, result: unknown) { this.db.prepare('UPDATE tool_calls SET status=?,result=? WHERE id=?').run('waiting', JSON.stringify(result), id); }
-  repairToolHistory(conversationId: string, input: unknown[]): { input: unknown[]; restoredCallIds: string[] } {
-    this.requireConversation(conversationId);
-    const repaired: unknown[] = [];
-    const seenCalls = new Set<string>();
-    const seenOutputs = new Set<string>();
-    const restoredCallIds: string[] = [];
-    const ledger = this.db.prepare('SELECT name,args,status,result FROM tool_calls WHERE conversation_id=? AND id=?');
-
-    for (const item of input) {
-      if (!item || typeof item !== 'object') { repaired.push(item); continue; }
-      const record = item as Record<string, unknown>;
-      if (record.type === 'function_call') {
-        const callId = record.call_id;
-        if (typeof callId !== 'string' || !callId) throw new Error(`Cannot repair tool history for conversation ${conversationId}: function_call is missing call_id.`);
-        if (seenCalls.has(callId)) throw new Error(`Cannot repair tool history for conversation ${conversationId}: duplicate function_call ${callId}.`);
-        seenCalls.add(callId);
-        repaired.push(item);
-        continue;
-      }
-      if (record.type === 'function_call_output') {
-        const callId = record.call_id;
-        if (typeof callId !== 'string' || !callId) throw new Error(`Cannot repair tool history for conversation ${conversationId}: function_call_output is missing call_id.`);
-        if (seenOutputs.has(callId)) throw new Error(`Cannot repair tool history for conversation ${conversationId}: duplicate function_call_output ${callId}.`);
-        seenOutputs.add(callId);
-        if (!seenCalls.has(callId)) {
-          const row = ledger.get(conversationId, callId) as { name: string; args: string; status: string; result: string | null } | undefined;
-          if (!row) throw new Error(`Cannot repair tool history for conversation ${conversationId}: no durable tool call ledger entry exists for ${callId}. Restore the original tool call record before requesting a provider response.`);
-          if (typeof row.name !== 'string' || typeof row.args !== 'string' || row.status !== 'completed' || row.result === null) {
-            throw new Error(`Cannot repair tool history for conversation ${conversationId}: durable tool call ${callId} is incomplete or not completed. Resolve its ledger record before requesting a provider response.`);
-          }
-          repaired.push({ type: 'function_call', call_id: callId, name: row.name, arguments: row.args });
-          restoredCallIds.push(callId);
-          seenCalls.add(callId);
-        }
-        repaired.push(item);
-        continue;
-      }
-      repaired.push(item);
-    }
-    return { input: repaired, restoredCallIds };
-  }
-  setTurn(conversationId: string, status: string) { this.db.prepare('INSERT INTO turns VALUES (?,?) ON CONFLICT(conversation_id) DO UPDATE SET status=excluded.status').run(conversationId, status); this.changed(); }
   recover() {
     this.db.prepare("UPDATE external_requests SET status='interrupted' WHERE status='admitting'").run();
     this.db.transaction(() => {
       for (const j of this.jobs().filter(j => j.status === 'running')) this.updateJob({ ...j, status: 'uncertain', error: 'App stopped during the provider request. It was not replayed.' });
-      for (const m of this.messages().filter(m => m.status === 'running')) this.updateMessage({ ...m, status: 'failed', text: m.text + '\n[Interrupted when the app closed.]' });
-      this.db.prepare("UPDATE turns SET status='interrupted' WHERE status='running'").run();
-      this.db.prepare("UPDATE tool_calls SET status='uncertain',result=? WHERE status='running'").run(JSON.stringify({ error: 'Interrupted tool outcome; not replayed.' }));
-      for (const row of this.db.prepare("SELECT id,result FROM tool_calls WHERE status='waiting'").all() as { id: string; result: string }[]) {
-        this.db.prepare('UPDATE tool_calls SET status=?,result=? WHERE id=?').run('uncertain', JSON.stringify({ ...JSON.parse(row.result), interrupted: true, message: 'Inspect the recorded jobs; this call is not replayed.' }), row.id);
-      }
     })();
   }
 }

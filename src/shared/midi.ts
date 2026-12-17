@@ -1,5 +1,5 @@
 /**
- * Symbolic MIDI note model shared by the main process, renderer, and assistant tools.
+ * Symbolic MIDI note model shared by the main process, renderer, and CLI operations.
  *
  * Notes are expressed in quarter-note beats rather than ticks: beats are tempo-independent,
  * natural for the model to author, and map directly onto the piano-roll grid. `src/main/midi.ts`

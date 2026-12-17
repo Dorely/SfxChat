@@ -157,7 +157,7 @@ Music generation was researched from official sources and then implemented. The 
 reviews, request mappings, documented limits and discrepancies, and evidence boundaries
 are recorded in the [ElevenLabs Music](knowledge/elevenlabs-music.md) and
 [Gemini Lyria](knowledge/gemini-lyria.md) notes. Their runtime form is the music
-instruction block in [assistant.ts](../src/main/assistant.ts), which is selected per turn
+instruction block in [assistant.ts](https://github.com/Dorely/SfxChat/blob/26fa0dc1e01529c528dc5e8d210b275462eb9b92/src/main/assistant.ts), which is selected per turn
 from the active music provider; the notes are provenance rather than runtime input.
 
 Sources consulted: ElevenLabs [Music capabilities](https://elevenlabs.io/docs/overview/capabilities/music),
