@@ -66,6 +66,27 @@ read the renderer’s scoped asset, view, review and comparison tray via
 `workspace_selection`. A cursor changes when the selection changes. Reporting
 is debounced and unavailable after disconnect. Only a user can start playback.
 
+## Procedural gestures and voices
+
+An optional layer event pattern replaces its simple repeat. The planner
+schedules a bounded gesture in milliseconds, optionally tied to BPM, then
+applies independent probability and variation and draws from the pool.
+An event group derives its schedule seed from the design seed and group ID.
+Explicit sequences specify velocity, gain, pan and pitch separately. A bounce
+uses height, gravity and restitution to space progressively weaker contacts.
+These schedules describe a sound gesture. They do not simulate a rigid body.
+
+Voice sources also include noise processes, pulse-width and sync oscillators,
+additive partials, a forward-routed FM network, wavetable scans, a motor,
+a bank of decaying modes and fractional-delay string and pipe models.
+Excitation can come from a source region. Pinned modulation references feed
+a control envelope, a threshold trigger or a pitch estimate. Modulator stages
+can read earlier stages. Curves are sampled at about 1 kHz, capped at 120,000
+values per stage, then interpolated. Rate controls cap below control Nyquist.
+Pitch and speed lanes control transport, affecting duration. Keep renders
+short for detailed motion. Rich spectra and hard sync can alias. Inspection
+reports scheduling and levels. Semantic judgments stay with listeners.
+
 ## Layered sound design
 
 The v9 document store also holds effect designs. Saving pins nested designs,

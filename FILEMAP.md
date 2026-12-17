@@ -7,6 +7,9 @@ is recorded in [verification](docs/verification.md).
 
 | Path | Ownership |
 | --- | --- |
+| [src/shared/procedural.ts](src/shared/procedural.ts), [procedural-templates.ts](src/shared/procedural-templates.ts) | Source, gesture and modulation schemas and editable procedural starters. |
+| [src/main/events.ts](src/main/events.ts), [movement.ts](src/main/movement.ts) | Finite gesture scheduling and control-rate modulation graph. |
+| [src/main/synth.ts](src/main/synth.ts), [physical.ts](src/main/physical.ts) | Oscillator stacks, partials, operator networks, wavetables, engine and physical models. |
 | [src/shared/design.ts](src/shared/design.ts), [design-edit.ts](src/shared/design-edit.ts), [design-templates.ts](src/shared/design-templates.ts) | Layer, bus and macro schemas, path edits, controls and starter designs. |
 | [src/main/designs.ts](src/main/designs.ts), [design-plan.ts](src/main/design-plan.ts) | Pinned dependencies, event planning, previews, stems and layer freezing. |
 | [src/main/design-mix.ts](src/main/design-mix.ts), [voice.ts](src/main/voice.ts) | Voice generation, placement, automation, routing and mixing in the offline worker. |

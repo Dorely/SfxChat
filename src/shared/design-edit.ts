@@ -70,6 +70,29 @@ export function validateDesign(d:Design) {
     if(layer.align==='marker' && !layer.marker) throw new Error('Name the marker on '+layer.id);
     if(layer.atFrame!==undefined && layer.atMs!==0) throw new Error('Use atFrame or atMs on '+layer.id);
     validateStrip(layer,layer.sends,true);
+    if(layer.events?.type==='sequence' && !layer.events.sequence.length) throw new Error('A sequence needs explicit atMs points.');
+    const source=layer.source;
+    if(source.type==='fm') {
+      if(!source.operators.some(op=>op.output)) throw new Error('Route an FM operator to the output.');
+      source.operators.forEach((op,i)=>{
+        if(op.inputs.some(k=>k>=i)) throw new Error('FM inputs must select earlier operators by zero-based index.');
+      });
+    }
+    const prior=new Set<string>();
+    for(const stage of layer.motion) {
+      if(prior.has(stage.id)) throw new Error('Duplicate modulator '+stage.id);
+      if((stage.input && !prior.has(stage.input)) || (stage.rateControl && !prior.has(stage.rateControl))) throw new Error('Modulation inputs must reference an earlier stage.');
+      if(['trigger','follower','pitchTrack'].includes(stage.type) && !stage.reference) throw new Error('Supply a reference on '+stage.id);
+      if(stage.type==='macro' && !d.macros.some(m=>m.id===stage.macro)) throw new Error('Choose a macro for '+stage.id);
+      for(const r of stage.routes) {
+        const target=r.target,kind=source.type;
+        if((target==='morph' && kind!=='additive' && kind!=='wavetable') || (target==='fmIndex' && kind!=='fm') ||
+          (target==='rpm' && kind!=='engine') || (target==='pulseWidth' && !(source.type==='oscillator' && source.shape==='pulse')) ||
+          (target==='brightness' && kind!=='material') || (target==='excitation' && !['material','string','tube'].includes(kind)))
+          throw new Error(target+' does not apply to '+kind+' on '+layer.id);
+      }
+      prior.add(stage.id);
+    }
   }
   for(const group of d.groups) validateStrip(group,group.sends);
   for(const bus of d.returns) validateStrip(bus);

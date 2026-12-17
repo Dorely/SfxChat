@@ -164,3 +164,39 @@ Use `design_patch` with id, expectedRevision and changes, for example
 also work. Use `design_freeze` with id, expectedRevision, layer and requestId
 to replace a layer with an aligned stereo stem in a new revision. Freeze
 removes target mappings to that layer. Review its sends and timing afterward.
+
+## Procedural generation
+
+Use `procedural_catalog` (optional type) for source parameters, noise
+colors, material modes, event and modulation names. Try the editable
+starters in `design_catalog`. A material, string or tube source accepts a
+sample or asset region as reference for excitation. Choose a short portion
+without an unwanted leading gap. A wavetable reference divides the selected
+range into cycles. For FM, each operator's inputs list earlier zero-based
+operator indices. Output controls how much of the operator is heard directly.
+
+A layer's events replace repeat. `event_schedule` with events, bpm and seed
+shows relative contacts. Use `design_inspect` for resolved project timing.
+Scatter or burst places a count of contacts over durationMs. Stream uses
+random intervals. Pulse, footsteps, friction and ratchet use rate with a
+count ceiling. Bounce and collision accept restitution, height and gravity.
+Use the same group and event settings on two layers to coordinate contacts.
+A sequence accepts explicit atMs values. Density drops a fraction of contacts.
+Pressure and rateEnvelope use normalized points along the gesture.
+
+A layer's motion is an ordered list of stages. A route maps output using
+depth, offset and mode. Use an earlier stage ID for input or rateControl.
+Example motion on an oscillator
+
+```json
+[
+  {"id":"effort","type":"curve","points":[{"at":0,"value":0},{"at":1,"value":1}]},
+  {"id":"shake","type":"sine","rate":5,"rateControl":"effort","rateDepth":15,
+   "bipolar":true,"routes":[{"target":"pitch","depth":0.5},{"target":"pan","depth":0.2}]}
+]
+```
+
+The `follower` and `trigger` stages use a recording reference. `pitchTrack` reports an
+approximate MIDI note divided by 127, dropping weak estimates to zero.
+These are control signals. Listen to the result using the host before
+making creative decisions.

@@ -52,6 +52,16 @@ export interface Field {
   type?:string; minimum?:number;maximum?:number;const?:unknown;enum?:string[];default?:unknown;
   required?:string[];anyOf?:Field[];properties?:Record<string,Field>;items?:Field;
 }
+function Values({label,values,apply}:{label:string;values:number[];apply(v:number[]):void}) {
+  const snapshot=values.join(', ');
+  const [list,set]=useState(snapshot),[error,report]=useState(false);
+  useEffect(()=>{set(snapshot);report(false);},[snapshot]);
+  return <label>{label}<input value={list} onChange={e=>set(e.target.value)} onBlur={()=>{
+    const nums=list.trim()?list.split(',').map(Number):[];
+    const bad=nums.some(x=>!Number.isFinite(x));
+    report(bad);if(!bad) apply(nums);
+  }}/>{error && <span role="alert">Use comma-separated numbers.</span>}</label>;
+}
 const labelOf=(key:string)=>key.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase()).replace(/Db\b/,'dB').replace(/Ms\b/,'ms').replace(/Hz\b/,'Hz');
 export function Fields({spec,value,change,media,skip=[]}:{
   spec:Field;value:Record<string,unknown>;change(v:Record<string,unknown>):void;media?:EditorMedia;skip?:string[]
@@ -61,6 +71,7 @@ export function Fields({spec,value,change,media,skip=[]}:{
     const v=value[key],label=labelOf(key);
     const patch=(x:unknown)=>change({...value,[key]:x});
     if(key==='reference' && media) return <MaterialChoice key={key} label={label} value={v as SourceRef} change={patch} {...media} empty="None"/>;
+    if(f.items && ['number','integer'].includes(f.items.type??'') && Array.isArray(v)) return <Values key={key} label={label} values={v} apply={patch}/>;
     if(f.type==='boolean') return <label key={key}><input type="checkbox" checked={Boolean(v)} onChange={e=>patch(e.target.checked)}/>{label}</label>;
     if(f.enum) return <Choice key={key} label={label} value={String(v??'')} options={f.enum} change={patch}/>;
     if(f.anyOf?.every(item=>typeof item.const==='number')) return <Choice key={key} label={label} value={String(v)} options={f.anyOf.map(item=>String(item.const))} change={x=>patch(Number(x))}/>;
@@ -86,7 +97,7 @@ export function Fields({spec,value,change,media,skip=[]}:{
           <Fields spec={item} value={entry} change={x=>patch(v.map((a,j)=>j===i?x:a))} media={media}/>
           <button className="mini-button" onClick={()=>patch(v.filter((_,j)=>j!==i))}>Remove {i+1}</button>
         </div>)}
-        <button className="mini-button" onClick={()=>patch([...v,Object.fromEntries(Object.entries(item.properties!).map(([k,o])=>[k,o.default??o.enum?.[0]??(o.type==='array'?[]:o.type==='string'?(item.required?.includes(k)?'item'+(v.length+1):undefined):o.type==='boolean'?false:k==='at' && v.length?1:0)]))])}>Add to {labelOf(key)}</button>
+        <button className="mini-button" onClick={()=>patch([...v,Object.fromEntries(Object.entries(item.properties!).map(([k,o])=>[k,o.default??o.enum?.[0]??(!item.required?.includes(k)?undefined:o.type==='array'?[]:o.type==='string'?(item.required?.includes(k)?'item'+(v.length+1):undefined):o.type==='boolean'?false:k==='at' && v.length?1:0)]))])}>Add to {labelOf(key)}</button>
       </details>;
     })}
   </>;

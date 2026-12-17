@@ -28,6 +28,15 @@ on Linux needs a running Secret Service keyring such as GNOME Keyring or
 KWallet; without one, SfxChat reports secure storage as unavailable instead of storing
 secrets in plain text.
 
+## Generate procedural sound
+
+Under **Workshop → Design**, try **Tin marble**, **Gravel**, **Cable**,
+**Drive**, **Marsh**, **Pulse** or **Ice**. Change a layer's material, pitch
+or excitation. In **Events** choose a gesture and plan contacts before
+rendering. **Modulators** lets you drive settings with curves, steps, LFOs,
+random walks and technical measurements from other recordings. Each design
+runs locally and can combine recorded and synthesized sound.
+
 ## Build a layered sound
 
 Open **Workshop → Design** and choose a starter. Click a layer to change its

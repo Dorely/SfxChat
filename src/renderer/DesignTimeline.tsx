@@ -11,8 +11,11 @@ export function Timeline({design,selected,choose,events,library,duration,originF
     const fallback='durationMs' in source?source.durationMs:source.type==='sample' && 'assetId' in source.sample ?
       ((library.assets.find(a=>a.id===('assetId' in source.sample?source.sample.assetId:''))?.duration??.2)*1000) : 200;
     const duration=l.durationMs??fallback;
+    const estimated=l.events?Array.from({length:Math.min(128,l.events.count)},(_,i)=>({
+      at:layerTime(design,l)*1000/rate+i*l.events!.durationMs/l.events!.count,length:duration
+    })):undefined;
     const segments=events?events.filter(e=>e.layer===l.id).map(v=>({at:(v.position??v.at)*1000/rate,length:(v.frames??1)*1000/rate})):
-      Array.from({length:Math.min(64,l.repeat.count)},(_,i)=>({at:layerTime(design,l)*1000/rate+i*l.repeat.spacingMs,length:duration}));
+      estimated??Array.from({length:Math.min(64,l.repeat.count)},(_,i)=>({at:layerTime(design,l)*1000/rate+i*l.repeat.spacingMs,length:duration}));
     return {layer:l,segments};
   });
   const lead=originFrame===undefined?design.leadMs:originFrame*1000/rate;

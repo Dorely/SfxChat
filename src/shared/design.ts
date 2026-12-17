@@ -1,3 +1,4 @@
+import { controlId, eventPattern, motionSpec, synthOptions } from './procedural';
 import { z } from 'zod';
 import { docRef, nameField, revision, tagsField, updateFields, uuid } from './documents';
 import { chainSteps, points, previewRange } from './processing';
@@ -5,7 +6,7 @@ import { sourceRef, type SourceRef } from './samples';
 import { projectScope, requestScope } from './workshop';
 
 export const unit = (min:number,max:number,value:number) => z.number().min(min).max(max).default(value);
-export const key=z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/).refine(x=>!Object.hasOwn(Object.prototype,x) && x!=='prototype');
+export const key=controlId;
 export const seedField=z.number().int().min(0).max(2147483647);
 const level=unit(-120,36,0),pan=unit(-1,1,0),width=unit(0,4,1),positiveMs=unit(0,600000,0);
 const timeMs=unit(-600000,600000,0);
@@ -20,20 +21,11 @@ export const macroSpec=z.object({id:key,name:nameField.optional(),value:param.de
 export const variationFields={timingMs:positiveMs,gainDb:unit(0,48,0),pitch:unit(0,48,0),pan:unit(0,2,0)};
 export const variation=z.object(variationFields).strict();
 const repeat=z.object({count:z.number().int().min(1).max(1024).default(1),spacingMs:unit(0,600000,120)}).strict();
-const voiceEnvelope={
-  durationMs:unit(.1,600000,300),attackMs:unit(0,600000,1),decayMs:unit(0,600000,60),
-  sustain:unit(0,1,.75),releaseMs:unit(0,600000,120),levelDb:unit(-120,18,-9)
-};
-export const oscillator=z.object({type:z.literal('oscillator'),...voiceEnvelope,
-  shape:z.enum(['sine','triangle','square','saw','pulse']).default('sine'),hz:unit(.01,40000,180),
-  endHz:z.number().min(.01).max(40000).optional(),sweep:unit(.01,24,1),pulseWidth:unit(.01,.99,.5),phase:unit(0,1,0)
-}).strict();
-export const noise=z.object({type:z.literal('noise'),...voiceEnvelope,color:z.enum(['white','brown','pink']).default('white')}).strict();
 export const layerSource=z.discriminatedUnion('type',[
   z.object({type:z.literal('sample'),sample:sourceRef}).strict(),
   z.object({type:z.literal('pool'),pool:docRef,velocity:unit(0,1,1),offset:z.number().int().min(0).max(4096).default(0)}).strict(),
   z.object({type:z.literal('design'),design:docRef,values:values.default({})}).strict(),
-  oscillator,noise
+  ...synthOptions
 ]);
 export type LayerSource=z.infer<typeof layerSource>;
 const lanes=z.array(z.object({
@@ -52,6 +44,7 @@ export const layerSpec=z.object({...identity,...mixFields,source:layerSource,
   offsetMs:positiveMs,durationMs:z.number().min(.01).max(600000).optional(),fit:z.enum(['crop','speed','stretch','loop','pad']).default('crop'),
   reverse:z.boolean().default(false),pitch:unit(-60,60,0),speed:unit(.01,32,1),fadeInMs:positiveMs,fadeOutMs:positiveMs,
   group:key.optional(),sends,probability:unit(0,1,1),seed:seedField.optional(),
+  events:eventPattern.optional(),motion:motionSpec,
   random:variation.default(variation.parse({})),repeat:repeat.default(repeat.parse({}))
 }).strict();
 export const groupSpec=z.object({...identity,...mixFields,sends}).strict();
@@ -95,9 +88,11 @@ export interface DesignRecord {
 }
 export interface VoiceInfo {
   layer:string;index:number;seed:number;at:number;position?:number;frames?:number;
-  gainDb:number;pan:number;pitch:number;source?:SourceRef;poolIndex?:number;
+  gainDb:number;pan:number;pitch:number;velocity?:number;count?:number;source?:SourceRef;poolIndex?:number;
 }
 export const designDefinitions={
+  procedural_catalog:{schema:z.object({type:z.string().max(64).optional()}).strict(),description:'Discover procedural voice schemas, material ratios, modulation sources and event patterns.'},
+  event_schedule:{schema:z.object({events:eventPattern,seed:seedField.default(1),bpm:unit(1,1000,120)}).strict(),description:'Inspect one local gesture in milliseconds before applying per-layer probability, offsets and jitter.'},
   design_catalog:{schema:z.object({}).strict(),description:'Local layered sound starters and control conventions.'},
   design_save:{schema:z.object({...projectScope,...updateFields,design:designSpec}).strict(),description:'Save an editable layered sound. Pin source, pool, processor and nested design revisions. IDs are stable keys for layers and mix buses.'},
   design_patch:{schema:z.object({...projectScope,id:uuid,expectedRevision:revision,changes:z.array(changeSpec).min(1).max(256)}).strict(),description:'Apply validated edits together as one revision. Paths use dots and stable IDs or indices, e.g. layers.crack.pan or master.chain.0.ceilingDb.'},

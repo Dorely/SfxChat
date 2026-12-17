@@ -1,3 +1,4 @@
+import { schedule } from './events';
 import { designSpec, performance, type Audition, type Design, type DocRef, type Performance, type Pin, type VoiceInfo } from '../shared/design';
 import { layerSeed, layerTime, perform } from '../shared/design-edit';
 import type { DocumentRecord } from '../shared/documents';
@@ -59,6 +60,8 @@ export class Planner {
     }
     for(const layer of d.layers) {
       const x=layer.source;
+      for(const stage of layer.motion) if(stage.reference) stage.reference=pinSource(this.docs,this.service,this.projectId,stage.reference);
+      if('reference' in x && x.reference) x.reference=pinSource(this.docs,this.service,this.projectId,x.reference);
       if(x.type==='design') x.design=asPin(this.resolve(x.design,'design'));
       if(x.type==='pool') x.pool=asPin(this.resolve(x.pool,'pool'));
       if(x.type==='sample') x.sample=pinSource(this.docs,this.service,this.projectId,x.sample);
@@ -91,24 +94,30 @@ export class Planner {
       if(layer.mute) continue;
       const seed=layer.seed??layerSeed(design.seed,layer.id);
       const src=layer.source;
+      for(const m of layer.motion) if(m.reference) this.sample(m.reference);
+      if('reference' in src && src.reference) this.sample(src.reference);
       const cursor=src.type==='pool'?new PoolCursor(this.resolve<Pool>(src.pool,'pool').content,seed):null;
       if(cursor && src.type==='pool') for(let i=0;i<src.offset;i++) if(!cursor.draw(src.velocity)) break;
       const base=layerTime(design,layer);
-      for(let index=0;index<layer.repeat.count;index++) {
+      const pattern=layer.events;
+      const gestures=pattern?schedule(pattern,pattern.group?layerSeed(design.seed,pattern.group):seed,design.bpm):undefined;
+      const count=gestures?.length??layer.repeat.count;
+      for(let index=0;index<count;index++) {
         if(++this.events>4096) throw new Error('Use up to 4096 events including nested layers.');
         const eventSeed=layerSeed(seed,String(index)),random=seeded(eventSeed);
         if(random()>=layer.probability) continue;
-        const pick=src.type==='pool'?cursor!.draw(src.velocity):null;
+        const hit=gestures?.[index],velocity=(hit?.velocity??1)*(src.type==='pool'?src.velocity:1);
+        const pick=src.type==='pool'?cursor!.draw(velocity):null;
         if(src.type==='pool' && !pick) break;
         const source=src.type==='sample'?src.sample:pick?.source;
         const jitter=(range:number)=>range*(random()*2-1);
-        const delta=index*layer.repeat.spacingMs+jitter(layer.random.timingMs);
+        const delta=(hit?.atMs??index*layer.repeat.spacingMs)+jitter(layer.random.timingMs);
         const event:Voice={
-          layer:layer.id,index,seed:eventSeed,source,poolIndex:pick?.index,
+          layer:layer.id,index,count,velocity,seed:eventSeed,source,poolIndex:pick?.index,
           at:base+Math.round(delta*design.sampleRate/1000),
-          pan:clamp(layer.pan+jitter(layer.random.pan),-1,1),
-          gainDb:layer.gainDb+jitter(layer.random.gainDb)+(pick?.gainDb??0),
-          pitch:layer.pitch+jitter(layer.random.pitch)+(pick?.pitch??0)
+          pan:clamp(layer.pan+(hit?.pan??0)+jitter(layer.random.pan),-1,1),
+          gainDb:layer.gainDb+(hit?.gainDb??0)+jitter(layer.random.gainDb)+(pick?.gainDb??0),
+          pitch:layer.pitch+(hit?.pitch??0)+jitter(layer.random.pitch)+(pick?.pitch??0)
         };
         if(source) {
           const sample=this.sample(source);
@@ -136,6 +145,11 @@ export class Planner {
 
 export async function loadPlan(media:RenderSources,plan:Plan) {
   for(const strip of strips(plan.design)) if(!strip.bypass) await media.chain(strip.chain);
+  for(const l of plan.design.layers) {
+    if(l.mute) continue;
+    if('reference' in l.source && l.source.reference) await media.add(l.source.reference);
+    for(const m of l.motion) if(m.reference) await media.add(m.reference);
+  }
   for(const event of plan.voices) {
     if(event.source) await media.add(event.source);
     if(event.nested) await loadPlan(media,event.nested);

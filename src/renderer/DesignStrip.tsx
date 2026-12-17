@@ -1,3 +1,5 @@
+import { layerSeed } from '../shared/design-edit';
+import { eventKinds, eventPattern, motionSpec, type EventPattern } from '../shared/procedural';
 import { useEffect, useState } from 'react';
 import { workbench } from './workbench';
 import { z } from 'zod';
@@ -5,7 +7,7 @@ import { groupSpec, layerSource, layerSpec, returnSpec, stripSpec, type Design, 
 import type { DocumentHeading } from '../shared/documents';
 import type { Asset } from '../shared/types';
 import ChainEditor from './ChainEditor';
-import { Choice, NumberField } from './WorkshopControls';
+import { Choice, NumberField, useAction } from './WorkshopControls';
 import { Fields, JsonEditor, MaterialChoice, type Field } from './WorkshopEditor';
 
 export interface SoundLibrary {
@@ -32,9 +34,11 @@ export function RecordChoice({label,value,options,change,empty='None'}:{
 }
 const properties=(spec:z.ZodType)=>z.toJSONSchema(spec,{io:'input'}) as Field;
 const sources=layerSource.options.map(option=>({type:option.shape.type.value,spec:properties(option)}));
-const layerFields=properties(layerSpec.omit({source:true,chain:true,preset:true,automation:true,sends:true,random:true,repeat:true}));
+const layerFields=properties(layerSpec.omit({source:true,chain:true,preset:true,automation:true,sends:true,random:true,repeat:true,motion:true,events:true}));
 const levels=properties(stripSpec.omit({chain:true,preset:true,automation:true}));
 const repeats=properties(layerSpec.pick({repeat:true,random:true}));
+const eventControls=properties(eventPattern);
+const motionControls=properties(layerSpec.pick({motion:true}));
 const routing=properties(groupSpec.pick({sends:true}));
 const automation=properties(stripSpec.pick({automation:true}));
 function SourceSettings({source,change,library}:{source:LayerSource;change(v:LayerSource):void;library:SoundLibrary}) {
@@ -60,6 +64,16 @@ function SourceSettings({source,change,library}:{source:LayerSource;change(v:Lay
   </>;
 }
 export type Part=Strip|Layer|Group|Design['returns'][number];
+function EventList({events,seed,bpm}:{events:EventPattern;seed:number;bpm:number}) {
+  const [rows,show]=useState<unknown>();
+  const {busy,run,status}=useAction();
+  useEffect(()=>show(undefined),[events,seed,bpm]);
+  return <>
+    <button className="mini-button" disabled={busy} onClick={()=>void run(async()=>show(await workbench('event_schedule',{events,seed,bpm})))}>Plan contacts</button>
+    {status}
+    {!!rows && <pre>{JSON.stringify(rows,null,2)}</pre>}
+  </>;
+}
 export function DesignStrip({strip,library,change,design,remove}:{
   strip:Part;library:SoundLibrary;change(next:Part):void;design:Design;remove():void
 }) {
@@ -88,7 +102,23 @@ export function DesignStrip({strip,library,change,design,remove}:{
       </div>
       <details><summary>Layer timing, fit and variation</summary>
         <Fields spec={layerFields} value={layer} skip={['id','name','mute','sync','atMs','align','group',...Object.keys(stripSpec.shape)]} change={v=>change(v as Layer)}/>
-        <Fields spec={repeats} value={layer} change={v=>change(v as Layer)}/>
+        {!layer.events && <Fields spec={repeats} value={layer} change={v=>change(v as Layer)}/>}
+        {layer.events && <Fields spec={properties(layerSpec.pick({random:true}))} value={layer} change={v=>change(v as Layer)}/>}
+      </details>
+      <details>
+        <summary>Events · {layer.events?.type??'repeat'}</summary>
+        <label>Gesture<select value={layer.events?.type??''} onChange={e=>patch({events:e.target.value?eventPattern.parse({type:e.target.value}):undefined})}>
+          <option value="">Use layer repeats</option>{eventKinds.map(k=><option value={k} key={k}>{k}</option>)}
+        </select></label>
+        {layer.events && <><Fields spec={eventControls} skip={['type']} value={layer.events} change={v=>patch({events:v as EventPattern})}/>
+          <EventList events={layer.events} seed={layer.events.group?layerSeed(design.seed,layer.events.group):layer.seed??layerSeed(design.seed,layer.id)} bpm={design.bpm}/>
+          <JsonEditor value={layer.events} schema={eventPattern} apply={events=>patch({events})} label="Gesture JSON"/>
+        </>}
+      </details>
+      <details><summary>Modulators · {layer.motion.length}</summary>
+        <p>Stages run from top to bottom. Use an earlier ID for Input or Rate Control. Routes map the stage to one or more voice or mixer controls.</p>
+        <Fields spec={motionControls} media={library} value={layer} change={v=>change(v as Layer)}/>
+        <JsonEditor value={layer.motion} schema={motionSpec} apply={motion=>patch({motion})} label="Modulation JSON"/>
       </details>
     </>}
     <Fields spec={levels} value={strip} change={v=>change(v as Part)}/>

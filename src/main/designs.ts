@@ -1,4 +1,7 @@
-import type { z } from 'zod';
+import { z } from 'zod';
+import { eventKinds, modTypes, modTargets, synthOptions } from '../shared/procedural';
+import { materials } from './physical';
+import { schedule } from './events';
 import {
   designDefinitions, designSpec, layerSpec, performance, type Design, type DesignRecord,
   type DesignRender, type Performance
@@ -42,6 +45,9 @@ export class Designs {
   }
   async call(origin:Origin,...[name,a]:DesignCall) {
     switch(name) {
+      case 'event_schedule':return schedule(a.events,a.seed,a.bpm);
+      case 'procedural_catalog':return {eventKinds,modTypes,modTargets,materials,
+        sources:synthOptions.filter(o=>!a.type||o.shape.type.value===a.type).map(o=>({type:o.shape.type.value,schema:z.toJSONSchema(o,{io:'input'})}))};
       case 'design_catalog': return {
         starters:designs,paths:['layers.<id>.pitch','layers.<id>.source.hz','groups.<id>.gainDb','master.chain.0.ceilingDb','markers.<id>.atMs'],
         time:'Place layers in ms relative to the sync origin or marker. atFrame accepts exact offsets. Automation runs from 0 to 1.',

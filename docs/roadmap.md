@@ -12,7 +12,7 @@ belongs to the external agent's host. Exports stay engine-neutral.
 3. Shipped in v0.7 — Multiresolution exploration, audition reels, slicing, sample pools and shared vault.
 4. Shipped in v0.8 — Non-destructive processing, batching, dynamics, timing and pitch.
 5. Shipped in v0.9 — Layered effects with synchronization, nested recipes and macro parameters.
-6. Seeded event generators, additional synthesis, materials and modulation.
+6. Shipped in v0.10 — Seeded event generators, additional synthesis, materials and modulation.
 7. Spectral restoration, cross-synthesis, granular controls and spatial processing.
 8. Families, contextual simulations, multi-selection reviews and delivery profiles.
 

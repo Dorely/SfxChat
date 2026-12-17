@@ -1,3 +1,4 @@
+import { idle, movement, type Modulate } from './movement';
 import type { Layer, Group, Send, Strip, VoiceInfo } from '../shared/design';
 import { layerSeed } from '../shared/design-edit';
 import type { Plan, Voice } from './design-plan';
@@ -61,17 +62,17 @@ class Bus {
   }
 }
 
-function fader(s:Sound,strip:Strip,voice?:Voice) {
+function fader(s:Sound,strip:Strip,voice?:Voice,mod:Modulate=idle) {
   const volume=control(strip,'gainDb',strip.gainDb),pan=control(strip,'pan',strip.pan),width=control(strip,'width',strip.width);
   const lp=control(strip,'lowpassHz',strip.lowpassHz),hp=control(strip,'highpassHz',strip.highpassHz);
   const manualGain=(voice?.gainDb??strip.gainDb)-strip.gainDb,manualPan=(voice?.pan??strip.pan)-strip.pan;
   const stereo=s.channels.length>1,a=s.channels[0],b=channelAt(s,1),out=allocate(frames(s),2,s.sampleRate);
   const low=[0,0],high=[0,0],factor=-tau/s.sampleRate;
   for(let i=0;i<a.length;i++) {
-    const t=i/Math.max(1,a.length-1),p=clamp(pan(t)+manualPan,-1,1),w=clamp(width(t),0,4);
-    const amount=gain(clamp(volume(t)+manualGain,-120,48))*(stereo?1:Math.SQRT1_2);
+    const t=i/Math.max(1,a.length-1),p=clamp(mod('pan',t,pan(t)+manualPan),-1,1),w=clamp(mod('width',t,width(t)),0,4);
+    const amount=gain(clamp(mod('gainDb',t,volume(t)+manualGain),-120,48))*(stereo?1:Math.SQRT1_2);
     const mid=(a[i]+b[i])*.5,side=(a[i]-b[i])*w*.5;
-    const cutoff=lp(t),floor=hp(t);
+    const cutoff=mod('lowpassHz',t,lp(t)),floor=mod('highpassHz',t,hp(t));
     const l=cutoff>=s.sampleRate*.499?0:Math.exp(factor*Math.max(5,cutoff)),h=floor<=0?1:Math.exp(factor*floor);
     for(let c=0;c<2;c++) {
       const k=c?1:-1;
@@ -83,15 +84,17 @@ function fader(s:Sound,strip:Strip,voice?:Voice) {
   }
   return out;
 }
-function fit(s:Sound,layer:Layer,voice:Voice,rate:number) {
+function fit(s:Sound,layer:Layer,voice:Voice,rate:number,mod:Modulate) {
   const offset=ms(layer.offsetMs,rate);
   if(offset>=frames(s)) throw new Error('Layer offset exceeds the source length on '+layer.id);
   if(layer.reverse) for(const c of s.channels) c.reverse();
   if(offset) s={sampleRate:rate,channels:s.channels.map(c=>c.slice(offset))};
   const original=frames(s),pitch=control(layer,'pitch',layer.pitch),speed=control(layer,'speed',layer.speed);
-  const ratio=(t:number)=>clamp(speed(t)*2**((pitch(t)+voice.pitch-layer.pitch)/12),.025,24);
+  const ratio=(t:number)=>clamp(mod('speed',t,speed(t))*2**(clamp(mod('pitch',t,pitch(t)+voice.pitch-layer.pitch),-120,120)/12),.025,24);
   const moving=layer.automation.some(a=>a.target==='pitch'||a.target==='speed');
-  if(moving) s=changeSpeed(s,{type:'speed',rate:1,wet:1,bypass:false,points:Array.from({length:257},(_,i)=>({at:i/256,value:ratio(i/256)}))});
+  const modulated=layer.motion.some(m=>m.routes.some(r=>r.target==='speed'||r.target==='pitch'));
+  const divisions=modulated?Math.min(60000,Math.max(256,Math.ceil(original*1000/rate))):256;
+  if(moving || modulated) s=changeSpeed(s,{type:'speed',rate:1,wet:1,bypass:false,points:Array.from({length:divisions+1},(_,i)=>({at:i/divisions,value:ratio(i/divisions)}))});
   else if(ratio(0)!==1) s=resize(s,Math.max(1,Math.round(original/ratio(0))));
   let scale=frames(s)/original;
   if(layer.durationMs!==undefined) {
@@ -149,16 +152,20 @@ function mix(plan:Plan,bank:MediaBank,budget:Budget,wanted:Set<string>):Mix {
   for(const layer of d.layers) {
     const bus=create();
     for(const event of voices.get(layer.id)??[]) {
-      let s:Sound;
+      let s:Sound,mod:Modulate|undefined;
       if(event.source) s=copy(lookup(bank,event.source));
       else if(event.nested) s=mix(event.nested,bank,budget,new Set()).audio;
       else if(layer.source.type!=='sample' && layer.source.type!=='pool' && layer.source.type!=='design')
-        s=generator(layer.source,rate,seeded(event.seed));
+      {
+        mod=movement(d,layer,event,bank,layer.source.durationMs/1000);
+        s=generator(layer.source,rate,seeded(event.seed),mod,bank);
+      }
       else throw new Error('No source for '+layer.id);
       budget.charge(size(s));
-      const prepared=fit(atRate(s,rate),layer,event,rate);
+      mod??=movement(d,layer,event,bank,frames(s)/s.sampleRate);
+      const prepared=fit(atRate(s,rate),layer,event,rate,mod);
       const pre=effects(prepared.s,layer,bank,layerSeed(event.seed,'chain'));
-      const post=fader(pre,layer,event);
+      const post=fader(pre,layer,event,mod);
       budget.charge(size(post));
       const position=event.at-alignment(post,layer,prepared.marker);
       const {nested,markerSeconds,...info}=event;

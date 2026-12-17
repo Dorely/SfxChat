@@ -1,3 +1,20 @@
+# Procedural sound v0.10.0 (2026-12-17)
+
+- Typechecked and built on Windows and Ubuntu WSL. Ran Windows CLI help
+  and used WSL CLI to render and host-listen to all seven procedural
+  starters. Adjusted gravel texture and the trill after audition. Rebuilt
+  and compared preview hashes to the chosen edits. Both matched. The latch
+  design saved under v0.9 also produced the same listening copy as before.
+- Confirmed alternating footstep pans at 500 ms intervals. Switching seeds
+  moved the three loose events and preserved all nine locked events.
+  Rendered a glass resonator excited by the recorded leaves with a follower,
+  plus a reference wavetable with pitch and trigger controls. The result
+  had sustained pitched ringing driven by the rustles. No local model.
+- In the WSL browser selected the gravel starter, viewed the scatter
+  schedule and prepared a 131-event preview at −3 dBFS. Confirmed the chime
+  design referenced Moving leaves. Browser hosts stopped. No native app,
+  packaged installation, microphone or provider verification in this pass.
+
 # Layered designs v0.9.0 (2026-12-17)
 
 - Passed Windows and Linux typecheck and production builds. Ran Windows CLI

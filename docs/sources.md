@@ -1,5 +1,13 @@
 # Source provenance
 
+## Procedural effects (2026-12-17)
+
+The implementations and starting values are original. See Julius O. Smith's
+[Karplus–Strong discussion](https://www.dsprelated.com/freebooks/pasp/Karplus_Strong_Algorithm.html)
+and [modal expansion](https://dsprelated.com/freebooks/pasp/Modal_Expansion.html)
+for the underlying methods. The material presets are creative approximations.
+No instrument samples or third-party model data were added.
+
 ## Offline processing (2026-12-17)
 
 The processors and worker are original TypeScript. Consulted the

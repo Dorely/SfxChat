@@ -1,3 +1,4 @@
+import { proceduralStarters } from './procedural-templates';
 import { designSpec, type Design } from './design';
 
 const limiter=[{type:'limiter',ceilingDb:-1}];
@@ -30,4 +31,4 @@ export const designs:Design[]=[
       {id:'overtone',atMs:91,role:'tail',source:{type:'oscillator',hz:2643,durationMs:185,attackMs:5,releaseMs:160},gainDb:-16}
     ],master:{chain:limiter},macros:[{id:'tune',targets:['start','reply','overtone'].map(id=>({path:'layers.'+id+'.pitch',from:-12,to:12}))}]
   }
-].map(x=>designSpec.parse(x));
+].map(x=>designSpec.parse(x)).concat(proceduralStarters);
