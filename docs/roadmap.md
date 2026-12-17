@@ -13,7 +13,7 @@ belongs to the external agent's host. Exports stay engine-neutral.
 4. Shipped in v0.8 — Non-destructive processing, batching, dynamics, timing and pitch.
 5. Shipped in v0.9 — Layered effects with synchronization, nested recipes and macro parameters.
 6. Shipped in v0.10 — Seeded event generators, additional synthesis, materials and modulation.
-7. Spectral restoration, cross-synthesis, granular controls and spatial processing.
+7. Shipped in v0.11 — Spectral restoration, cross-synthesis, granular controls and spatial processing.
 8. Families, contextual simulations, multi-selection reviews and delivery profiles.
 
 ## Earlier music and editing roadmap

@@ -56,6 +56,12 @@ or render the chain directly. Select a processed output and choose **Reopen
 original and chain** to work on it again. See the
 [CLI guide](resources/skill/references/workshop.md) for processor discovery.
 
+The 50 processors include click and hum repair, noise profiles with a
+residue preview, time and frequency masks, cross-synthesis, granular clouds,
+Doppler motion and reverb from an impulse response. Try **Wind through glass**
+on a rustle or **Close pass** on a motor sound. For granular synthesis that
+follows another sound, choose a granular source in Design and add modulation.
+
 ## Explore and sample
 
 In **Workshop → Samples**, pick a source and choose **Find moments**. Sort

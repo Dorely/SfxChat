@@ -88,7 +88,7 @@ export function validateDesign(d:Design) {
         const target=r.target,kind=source.type;
         if((target==='morph' && kind!=='additive' && kind!=='wavetable') || (target==='fmIndex' && kind!=='fm') ||
           (target==='rpm' && kind!=='engine') || (target==='pulseWidth' && !(source.type==='oscillator' && source.shape==='pulse')) ||
-          (target==='brightness' && kind!=='material') || (target==='excitation' && !['material','string','tube'].includes(kind)))
+          (target.startsWith('grain') && kind!=='granular') || (target==='brightness' && kind!=='material') || (target==='excitation' && !['material','string','tube'].includes(kind)))
           throw new Error(target+' does not apply to '+kind+' on '+layer.id);
       }
       prior.add(stage.id);

@@ -1,3 +1,8 @@
+import { convolve, reverb } from './convolution';
+import { granular } from './grains';
+import { declip, declick, dehum, wind } from './repair';
+import { delay, early, motion, stereo, sweep } from './spatial';
+import { spectralTransform } from './transform';
 import type { ProcessStep } from '../shared/processing';
 import type { SourceRef } from '../shared/samples';
 import { crush, distort, follow, modulate, wow } from './color';
@@ -59,6 +64,19 @@ function apply(s:Sound,p:ProcessStep,bank:MediaBank,rng:Random):Sound {
     case 'distort':return distort(s,p);
     case 'crush':return crush(s,p,rng);
     case 'modulate':return modulate(s,p,reference);
+    case 'dehum':return dehum(s,p);
+    case 'wind':return wind(s,p);
+    case 'declick':return declick(s,p);
+    case 'declip':return declip(s,p);
+    case 'spectral':case 'spectralEdit':case 'denoise':case 'crossSynthesis':return spectralTransform(s,p,rng,reference);
+    case 'granular':return granular(s,p,rng);
+    case 'stereo':return stereo(s,p);
+    case 'motion':return motion(s,p);
+    case 'early':return early(s,p);
+    case 'delay':return delay(s,p);
+    case 'chorus':case 'flanger':case 'phaser':return sweep(s,p);
+    case 'reverb':return reverb(s,p);
+    case 'convolve':return convolve(s,p,reference!);
     case 'wow':return wow(s,p,rng);
   }
 }
@@ -70,7 +88,7 @@ export function processSound(input:Sound,steps:ProcessStep[],bank:MediaBank,rand
     try {
       const dry=p.wet<1?copy(s):null;
       s=apply(s,p,bank,random);
-      if(dry) s=blend(atRate(dry,s.sampleRate),s,p.wet);
+      if(dry) s=blend(atRate(dry,s.sampleRate),s,p.wet,(p.type==='reverb'||p.type==='delay') && p.reverse);
       finite(s);
     } catch(error) { throw new Error(p.type+' · '+(error as Error).message); }
   }

@@ -1,22 +1,17 @@
 import { z } from 'zod';
-import { processDefinitions, processStep, templates, type Chain, type ProcessPreview, type ProcessRecipe, type ProcessRender, type ProcessStep } from '../shared/processing';
+import { processDefinitions, processStep, templates, type Chain, type ProcessPreview, type ProcessRecipe, type ProcessRender } from '../shared/processing';
 import type { SourceRef } from '../shared/samples';
 import type { Documents, Origin } from './documents';
 import type { WorkbenchService } from './service';
 import type { Workshop } from './workshop';
 import { Offline, RenderSources, renderOffline } from './offline';
-import { allocate, atRate, frames, scale } from './processing-utils';
+import { allocate, frames, scale } from './processing-utils';
 import { pinSource } from './regions';
-import { clamp, gain, mono, type Sound } from './wave';
-import { listeningCopy } from './preview';
+import { clamp, gain } from './wave';
+import { excerpt, listeningCopy } from './preview';
 import { floatWav } from './audio';
 
 export type ProcessCall={ [K in keyof typeof processDefinitions]:[K,z.infer<typeof processDefinitions[K]['schema']>] }[keyof typeof processDefinitions];
-function excerpt(input:Sound,start:number,seconds:number) {
-  const from=Math.round(start*input.sampleRate),to=from+Math.round(seconds*input.sampleRate);
-  if (from>=frames(input)) throw new Error('Preview start is outside the sound.');
-  return atRate({sampleRate:input.sampleRate,channels:[mono(input.channels.map(c=>c.subarray(from,to)))]},24000);
-}
 export class Processing {
   constructor(private service:WorkbenchService,private docs:Documents,private workshop:Workshop,private offline:Offline) {}
   pin(projectId:string,chain:ProcessRender['chain']) {
@@ -77,11 +72,11 @@ export class Processing {
     return this.offline.run(async signal=>{
       const media=new RenderSources(this.service,this.docs,projectId,signal);
       const input=await media.add(source);
-      if(mode==='before') return {...await listeningCopy(input,startSeconds,duration),mode,source};
-      const before=mode==='compare'?excerpt(input,startSeconds,duration):undefined;
+      if(mode==='before') return {...await listeningCopy(input,startSeconds,duration,a.stereo),mode,source};
+      const before=mode==='compare'?excerpt(input,startSeconds,duration,a.stereo):undefined;
       await media.chain(steps);
       const result=await renderOffline(media,{kind:'process',source,steps,seed});
-      const after=excerpt(result.audio,startSeconds,duration);
+      const after=excerpt(result.audio,startSeconds,duration,a.stereo);
       const match=a.levelMatch?clamp(result.before!.levelDb-result.levels.levelDb,-48,48):0;
       const pad=Math.min(0,-.2-result.levels.peakDb-match,...(before?[-.2-result.before!.peakDb]:[]));
       scale(after,gain(match+pad));
@@ -89,12 +84,15 @@ export class Processing {
       const timeline=[];
       if(before) {
         const at=frames(before)+6000;
-        output=allocate(at+frames(after),1,24000);
-        output.channels[0].set(scale(before,gain(pad)).channels[0]);
-        output.channels[0].set(after.channels[0],at);
+        output=allocate(at+frames(after),a.stereo?2:1,24000);
+        scale(before,gain(pad));
+        for(const [i,c] of output.channels.entries()) {
+          c.set(before.channels[i]);
+          c.set(after.channels[i],at);
+        }
         timeline.push({label:'before',startSeconds:0,gainDb:pad},{label:'after',startSeconds:at/24000,gainDb:match+pad});
       } else timeline.push({label:'after',startSeconds:0,gainDb:match+pad});
-      return { ...await listeningCopy(output),mode,source,preset,seed,timeline,before:result.before,after:result.levels };
+      return { ...await listeningCopy(output,0,30,a.stereo),mode,source,preset,seed,timeline,before:result.before,after:result.levels };
     });
   }
 }

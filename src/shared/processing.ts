@@ -1,3 +1,4 @@
+import { treatmentSteps } from './treatment';
 import { z } from 'zod';
 import { docRef, nameField, tagsField, updateFields, uuid } from './documents';
 import { projectScope, requestScope } from './workshop';
@@ -60,6 +61,7 @@ export const processStep = z.discriminatedUnion('type',[
   step('distort',{shape:z.enum(['soft','hard','tube','tape','fold','rectify','asymmetric','cubic']).default('soft'),driveDb:number(-36,72,9),outputDb:number(-72,24,-6),bias:number(-1,1,0)}),
   step('crush',{bits:z.number().int().min(1).max(24).default(8),hold:z.number().int().min(1).max(4096).default(4),dither:z.boolean().default(false)}),
   step('modulate',{mode:z.enum(['am','ring','frequencyShift','tremolo']).default('ring'),hz:number(-24000,24000,80),depth:mix,phase:number(-360,360,0),reference:sourceRef.optional()}),
+  ...treatmentSteps,
   step('wow',{wowHz:number(.01,16,.7),wowMs:number(0,60,1.4),flutterHz:number(1,120,8),flutterMs:number(0,10,.12),jitter:number(0,1,0)}),
 ]);
 export type ProcessStep = z.infer<typeof processStep>;
@@ -69,7 +71,7 @@ export const chainSpec = z.object({name:nameField,tags:tagsField,steps:chainStep
 export type Chain = z.infer<typeof chainSpec>;
 export const chainRef = z.union([docRef,chainSteps]);
 const seed = z.number().int().min(0).max(2147483647).default(1);
-export const previewRange = {startSeconds:seconds.default(0),seconds:number(.01,30,12)};
+export const previewRange = {stereo:z.boolean().default(false),startSeconds:seconds.default(0),seconds:number(.01,30,12)};
 const preview = z.object({
   ...projectScope,source:sourceRef,chain:chainRef,seed,...previewRange,
   mode:z.enum(['before','after','compare']).default('after'), levelMatch:z.boolean().default(false)
@@ -92,6 +94,10 @@ export const processDefinitions = {
 };
 
 export const templates:Chain[] = [
+  {name:'Quiet field recording',steps:[{type:'dehum',hz:60,harmonics:3},{type:'wind'},{type:'declick'},{type:'denoise',reductionDb:8,profileSeconds:.16},{type:'normalize',peakDb:-3}]},
+  {name:'Wind through glass',steps:[{type:'granular',duration:4,travel:.48,reverse:.4,pitch:7,density:68,fadeInMs:380,fadeOutMs:560,scatterMs:240,sizeMs:157,spread:.8},{type:'reverb',space:'plate',decay:2.6,wet:.46},{type:'normalize',peakDb:-3}]},
+  {name:'Close pass',steps:[{type:'motion',path:[{at:0,x:-12,z:1.5},{at:.5,x:0,z:1.5},{at:1,x:10,z:2}]},{type:'early'},{type:'normalize',peakDb:-2}]},
+  {name:'Reverse bloom',steps:[{type:'reverb',space:'hall',reverse:true,decay:1.9,wet:.77},{type:'fade',inMs:180,outMs:6},{type:'normalize',peakDb:-2}]},
   {name:'Clean up a take',steps:[{type:'removeDC'},{type:'eq',bands:[{shape:'highpass',hz:50}]},{type:'silence',keepMs:20},{type:'fade'},{type:'normalize',peakDb:-3}]},
   {name:'Handheld radio',steps:[{type:'eq',bands:[{shape:'highpass',hz:380,poles:4},{shape:'lowpass',hz:3300,poles:4},{shape:'peak',hz:1400,db:5}]},{type:'compressor',ratio:8},{type:'distort',driveDb:18},{type:'crush',bits:9,hold:3},{type:'normalize',peakDb:-3}]},
   {name:'Worn tape',steps:[{type:'distort',shape:'tape',driveDb:6},{type:'wow',jitter:.1},{type:'eq',bands:[{shape:'lowpass',hz:7400},{shape:'peak',hz:125,db:3}]},{type:'normalize',peakDb:-3}]},

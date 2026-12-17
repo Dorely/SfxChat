@@ -40,10 +40,10 @@ export function interpolate(samples: Float32Array, pos: number) {
 }
 
 /** Windowed sinc with a rate-dependent cutoff for downsampling. */
-export function resample(channel: Float32Array, length: number) {
+export function resample(channel: Float32Array, length: number, ratio = channel.length / length) {
   if (!Number.isSafeInteger(length) || length <= 0 || length > 48_000_000) throw new Error('Invalid or oversized resample request.');
   if (length === channel.length) return channel.slice();
-  const ratio = channel.length / length, cutoff = Math.min(1, 1 / ratio);
+  const cutoff = Math.min(1, 1 / ratio);
   const radius = Math.min(512, Math.ceil(12 / cutoff)), out = new Float32Array(length);
   const phases = 256, weights = new Map<number,Float64Array>();
   for (let i = 0; i < length; i++) {
@@ -69,7 +69,7 @@ export function resample(channel: Float32Array, length: number) {
 export function convertRate(audio: Sound, sampleRate: number): Sound {
   if (sampleRate === audio.sampleRate) return audio;
   const length = Math.max(1, Math.round(audio.channels[0].length * sampleRate / audio.sampleRate));
-  return { sampleRate, channels: audio.channels.map(c => resample(c, length)) };
+  return { sampleRate, channels: audio.channels.map(c => resample(c, length, audio.sampleRate/sampleRate)) };
 }
 export function fades(samples: Float32Array, rise: number, fall: number) {
   for (let i = 0; i < Math.min(samples.length, rise); i++) samples[i] *= rise <= 1 ? 0 : i / (rise - 1);

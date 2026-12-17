@@ -48,12 +48,13 @@ function SourceSettings({source,change,library}:{source:LayerSource;change(v:Lay
       const sample=library.samples[0],pool=library.pools[0],design=library.designs[0];
       const ref=(x:DocumentHeading)=>({id:x.id,revision:x.revision});
       if(type==='sample') change({type,sample:sample?{sampleId:sample.id,revision:sample.revision}:{assetId:library.assets.find(a=>a.format!=='mid')!.id}});
+      else if(type==='granular') change(layerSource.parse({type,reference:sample?{sampleId:sample.id,revision:sample.revision}:{assetId:library.assets.find(a=>a.format!=='mid')!.id}}));
       else if(type==='pool') change({type,pool:ref(pool),offset:0,velocity:1});
       else if(type==='design') change({type,design:ref(design),values:{}});
       else change(layerSource.parse({type}));
     }}>
       {sources.map(s=><option key={s.type} value={s.type} disabled={
-        s.type==='sample'?!library.samples.length && !library.assets.some(a=>a.format!=='mid'):
+        s.type==='sample'||s.type==='granular'?!library.samples.length && !library.assets.some(a=>a.format!=='mid'):
         s.type==='pool'?!library.pools.length:s.type==='design'?!library.designs.length:false}>{s.type}</option>)}
     </select></label>
     {source.type==='sample' && <MaterialChoice {...library} value={source.sample} label="Recording or region" change={s=>s && change({...source,sample:s})}/>}

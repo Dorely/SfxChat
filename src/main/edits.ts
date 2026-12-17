@@ -98,12 +98,13 @@ export function comb(s:Sound,p:Step<'comb'>) {
   }
   return output;
 }
-export function blend(dry:Sound,wet:Sound,mix:number) {
+export function blend(dry:Sound,wet:Sound,mix:number,alignEnd=false) {
   const count=Math.max(dry.channels.length,wet.channels.length),n=Math.max(frames(wet),frames(dry));
   const result=allocate(n,count,wet.sampleRate);
   for(const [index,c] of result.channels.entries()) {
     const a=channelAt(dry,index),b=channelAt(wet,index);
-    for(let i=0;i<n;i++) c[i]=(a[i]??0)*(1-mix)+(b[i]??0)*mix;
+    const offset=alignEnd?n-a.length:0;
+    for(let i=0;i<n;i++) c[i]=(a[i-offset]??0)*(1-mix)+(b[i]??0)*mix;
   }
   return result;
 }

@@ -1,5 +1,13 @@
 # Source provenance
 
+## Restoration and stereo effects (2026-12-17)
+
+Original TypeScript implementations. References for the underlying methods
+include [overlap-add](https://www.dsprelated.com/freebooks/sasp/Overlap_Add_OLA_STFT_Processing.html),
+[Harmonic–Percussive Separation](https://audiolabs-erlangen.de/resources/MIR/FMP/C8/C8S1_HPS.html)
+and [noise profiles](https://www.audacityteam.org/features/noise-reduction/).
+No third-party code, models or impulse libraries were added.
+
 ## Procedural effects (2026-12-17)
 
 The implementations and starting values are original. See Julius O. Smith's

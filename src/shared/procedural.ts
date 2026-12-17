@@ -1,3 +1,4 @@
+import { grainFields } from './treatment';
 import { z } from 'zod';
 import { points } from './processing';
 import { sourceRef } from './samples';
@@ -21,7 +22,7 @@ export type EventPattern=z.infer<typeof eventPattern>;
 export type EventPoint=z.infer<typeof manualEvent>;
 
 export const modTypes=['sine','triangle','saw','square','steps','curve','adsr','random','hold','drift','walk','follower','pitchTrack','trigger','velocity','index','macro','constant'] as const;
-export const modTargets=['gainDb','pan','width','lowpassHz','highpassHz','pitch','speed','fmIndex','morph','pulseWidth','rpm','brightness','excitation'] as const;
+export const modTargets=['gainDb','pan','width','lowpassHz','highpassHz','pitch','speed','fmIndex','morph','pulseWidth','rpm','brightness','excitation','grainPosition','grainPitch','grainDensity'] as const;
 export type ModTarget=typeof modTargets[number];
 const route=z.object({target:z.enum(modTargets),depth:scalar(-96000,96000,1),offset:scalar(-96000,96000,0),
   mode:z.enum(['add','scale','set']).default('add'),curve:scalar(.01,20,1)}).strict();
@@ -67,6 +68,7 @@ const excitation={
 };
 export const synthOptions=[
   oscSpec,noiseSpec,
+  z.object({type:z.literal('granular'),reference:sourceRef,...grainFields}).strict(),
   z.object({type:z.literal('additive'),...voiceEnvelope,...frequency,morph:scalar(0,1,0),partials:z.array(partialSchema).min(1).max(96).default(defaultPartials)}).strict(),
   z.object({type:z.literal('fm'),...voiceEnvelope,...frequency,index:scalar(0,50,1),
     operators:z.array(operator).min(1).max(12).default([operator.parse({ratio:2.01,index:1,decayMs:180}),operator.parse({inputs:[0],index:4,output:1})])}).strict(),

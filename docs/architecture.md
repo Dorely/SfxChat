@@ -116,6 +116,27 @@ layer to an aligned stem and stores a new revision with that sample replacing
 the original layer. Pre-fader sends must be converted first. Restore from
 history to recover the earlier editable source.
 
+## Restoration and spatial sound
+
+Process steps and Design chains share one processor catalog. Spectral editing
+uses a centered, quarter-hop Hann transform with overlap-add. A profile
+estimates the noise floor of each bin. Residue inverts the reduction mask.
+Frequency and time boxes can apply gain, isolate, erase or interpolate nearby
+magnitudes. Harmonic and percussive masks use median filters in time and
+frequency. Separation is approximate. No model classifies the source.
+The same granular engine serves as a processor and a modulated design voice.
+
+Motion projects source emissions onto separate ear arrival times with
+attenuation, delay, air filtering and panning. The room model adds six
+first reflections. An eight-line feedback network provides synthetic
+reverb. Imported impulses use partitioned convolution per channel with
+a four-million-frame limit and a separate work bound. Reverse reverb and
+reverse delay align the dry source at the end of the buffer.
+
+Process and Design preview WAVs use 24 kHz PCM16, mono by default on the
+CLI and stereo in Workshop. The original half of an A/B comparison owns
+its samples before the input is transferred to the worker.
+
 ## Offline processing
 
 The CLI can request one operation schema from the bridge. Reused input shapes

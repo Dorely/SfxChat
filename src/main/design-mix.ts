@@ -1,3 +1,4 @@
+import { granular } from './grains';
 import { idle, movement, type Modulate } from './movement';
 import type { Layer, Group, Send, Strip, VoiceInfo } from '../shared/design';
 import { layerSeed } from '../shared/design-edit';
@@ -155,6 +156,11 @@ function mix(plan:Plan,bank:MediaBank,budget:Budget,wanted:Set<string>):Mix {
       let s:Sound,mod:Modulate|undefined;
       if(event.source) s=copy(lookup(bank,event.source));
       else if(event.nested) s=mix(event.nested,bank,budget,new Set()).audio;
+      else if(layer.source.type==='granular') {
+        const ref=atRate(lookup(bank,layer.source.reference),rate);
+        mod=movement(d,layer,event,bank,layer.source.duration??frames(ref)/rate);
+        s=granular(ref,{...layer.source,wet:1,bypass:false},seeded(event.seed),mod);
+      }
       else if(layer.source.type!=='sample' && layer.source.type!=='pool' && layer.source.type!=='design')
       {
         mod=movement(d,layer,event,bank,layer.source.durationMs/1000);

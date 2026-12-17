@@ -7,6 +7,11 @@ is recorded in [verification](docs/verification.md).
 
 | Path | Ownership |
 | --- | --- |
+| [src/shared/treatment.ts](src/shared/treatment.ts) | Restoration, spectral processing, grain and spatial parameter contracts. |
+| [src/main/repair.ts](src/main/repair.ts), [transform.ts](src/main/transform.ts) | Time-domain repairs, spectral masks, noise profiles and cross-synthesis. |
+| [src/main/grains.ts](src/main/grains.ts) | Seeded grain processor and modulated granular voice. |
+| [src/main/spatial.ts](src/main/spatial.ts), [convolution.ts](src/main/convolution.ts) | Movement, stereo, reflections, delays, modulation, convolution and reverb. |
+| [src/main/pcm.ts](src/main/pcm.ts) | Integer PCM WAV encoding, optional seeded dither and RIFF padding. |
 | [src/shared/procedural.ts](src/shared/procedural.ts), [procedural-templates.ts](src/shared/procedural-templates.ts) | Source, gesture and modulation schemas and editable procedural starters. |
 | [src/main/events.ts](src/main/events.ts), [movement.ts](src/main/movement.ts) | Finite gesture scheduling and control-rate modulation graph. |
 | [src/main/synth.ts](src/main/synth.ts), [physical.ts](src/main/physical.ts) | Oscillator stacks, partials, operator networks, wavetables, engine and physical models. |

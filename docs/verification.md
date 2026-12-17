@@ -1,3 +1,23 @@
+# Restoration and stereo v0.11.0 (2026-12-17)
+
+- Typechecked and production-built on Windows and Ubuntu WSL. Verified
+  Windows CLI help and WSL CLI processor discovery (50 types). Rendered
+  stereo previews and host-listened to processed CC0 leaves, including
+  granular, vocoder and plate treatments. Adjusted the grain fades.
+- Verified the two-tap convolution of a known tone against a direct
+  calculation within 0.45 PCM16 units RMS error. The harmonic/percussive
+  pair and the cleaned/noise pair each summed to the input within 0.5
+  units RMS. On a contaminated recording of a synthesized 440 Hz tone,
+  dehum, declick and denoise lowered the noise section by about 24 dB and
+  the desired tone by 0.42 dB. A frequency mask suppressed the tone in
+  the selected middle interval. A left-to-right pass reversed the channel
+  balance. These are controlled measurements. Real recordings need review.
+- In the WSL browser prepared a 3.642 s granular design preview and stereo
+  A/B for Wind through glass at −3 dBFS. After fixing ownership of 24 kHz
+  comparison buffers, used CLI on a mono 24 kHz source with +6 dB and
+  preview matching. The two 49,024-frame segments matched exactly in both
+  channels. Stopped both hosts. No hardware, paid or installer checks.
+
 # Procedural sound v0.10.0 (2026-12-17)
 
 - Typechecked and built on Windows and Ubuntu WSL. Ran Windows CLI help

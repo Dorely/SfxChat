@@ -146,7 +146,7 @@ export default function Designer({assets,projectId,queued,active}:PanelProps & {
             onChange={e=>control({...values,[action]:e.target.checked?[...values[action],selected]:values[action].filter(id=>id!==selected)})}/>{action} {selected}</label>)}</div>
         <JsonEditor schema={performance} value={values} apply={control} label="Performance JSON"/>
         <div className="wk-row">
-          <button className="primary-button" disabled={busy} onClick={()=>void run(async()=>listen(await workbench('design_preview',{...audition,part,startSeconds:start,seconds})))}>Prepare preview</button>
+          <button className="primary-button" disabled={busy} onClick={()=>void run(async()=>listen(await workbench('design_preview',{...audition,part,startSeconds:start,seconds,stereo:true})))}>Prepare preview</button>
           <button className="secondary-button" disabled={busy} onClick={()=>void run(async()=>inspect(await workbench('design_inspect',audition)))}>Inspect sources</button>
         </div>
         {preview && active && <><Listen preview={preview} title={preview.part}/><p>{preview.levels.duration.toFixed(3)} s · {preview.levels.peakDb.toFixed(1)} dBFS · {preview.events.length} events</p></>}

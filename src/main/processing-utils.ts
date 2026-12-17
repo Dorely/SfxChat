@@ -25,7 +25,7 @@ export function scale(audio:Sound,amount:number):Sound {
 }
 export function resize(audio:Sound,length:number,rate=audio.sampleRate):Sound {
   guard(length,audio.channels.length);
-  return { sampleRate:rate,channels:audio.channels.map(c=>resample(c,length)) };
+  return { sampleRate:rate,channels:audio.channels.map(c=>resample(c,length,rate===audio.sampleRate?undefined:audio.sampleRate/rate)) };
 }
 export const atRate = (s:Sound,rate:number) => s.sampleRate===rate ? s : resize(s,Math.max(1,Math.round(seconds(s)*rate)),rate);
 export function channelAt(s:Sound,c:number) { return s.channels[c] ?? s.channels[0]; }

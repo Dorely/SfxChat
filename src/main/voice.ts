@@ -1,4 +1,4 @@
-import type { Synth } from '../shared/procedural';
+import type { Synth as Generated } from '../shared/procedural';
 import { allocate, atRate, frames, type Random } from './processing-utils';
 import { clamp, gain, mono } from './wave';
 import { additive, fm, motor, oscillatorBank, table } from './synth';
@@ -6,6 +6,7 @@ import { resonator } from './physical';
 import { lookup, type MediaBank } from './process-sound';
 import type { Modulate } from './movement';
 
+type Synth=Exclude<Generated,{type:'granular'}>;
 function noise(source:Extract<Synth,{type:'noise'}>,rate:number,random:Random) {
   const rows=new Float32Array(12);
   for(let row=0;row<rows.length;row++) rows[row]=random()*2-1;

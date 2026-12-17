@@ -29,7 +29,7 @@ export default function Process({assets,selected,projectId,queued,active}:PanelP
   const recipe=asset?.processRender;
   useEffect(()=>setPreview(undefined),[sources,steps,seed,match,start,seconds,active]);
   const render=(mode:string)=>void run(async()=>{
-    setPreview(await workbench('process_preview',{projectId,source,chain:steps,mode,seed,levelMatch:match,startSeconds:start,seconds}));
+    setPreview(await workbench('process_preview',{projectId,source,chain:steps,mode,seed,stereo:true,levelMatch:match,startSeconds:start,seconds}));
   });
   const save=(revise:boolean)=>void run(async()=>{
     const doc=await workbench<DocumentRecord<Chain>>('process_save',{projectId,...(revise?{id:record?.id,expectedRevision:record?.revision}:{}),chain:{name,tags:split(tags),steps}});

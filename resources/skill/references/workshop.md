@@ -125,6 +125,36 @@ ducking, following, EQ or loudness matching, splicing or modulation. Use peak
 normalization, a limiter or a final gain for delivery headroom. A ceiling can
 prevent reaching a loudness target. Check the result before selecting it.
 
+### Repair, resynthesis and space
+
+Set `stereo: true` on `process_preview` or `design_preview` to inspect space.
+Check a mono copy as well. For denoise use a quiet region in the input or
+a reference to a room-tone take. Inspect a second pass with residue true
+and listen for desired sounds lost in the reduction. Use a light hand with
+click repair on percussive sources. Declip estimates short damaged peaks.
+
+Example chain for isolating a rustle and moving it through space
+
+```json
+[
+  {"type":"denoise","profileSeconds":0.2,"reductionDb":6},
+  {"type":"spectralEdit","masks":[{"start":0.32,"end":0.48,"lowHz":180,"highHz":330,"gainDb":-12}]},
+  {"type":"granular","duration":2,"density":48,"travel":0.7,"pitch":-5,"spread":0.15},
+  {"type":"motion","path":[{"at":0,"x":-5,"z":2},{"at":0.6,"x":0,"z":1},{"at":1,"x":4,"z":2}]},
+  {"type":"reverb","space":"hall","wet":0.21},
+  {"type":"normalize","peakDb":-3}
+]
+```
+
+Times in spectralEdit are seconds in the current sound. The example
+assumes 200 ms of noise alone at the beginning. Change the mask after
+inspecting the actual source. The granular position, density and pitch
+curves use normalized time. A granular voice in Design takes a reference
+source and responds to grainPosition, grainPitch and grainDensity.
+For `crossSynthesis`, the input is the carrier. Choose a reference for the
+second spectrum. For `convolve`, supply an impulse as reference and listen
+to the tail. Set wet to 1 and normalize to false for direct convolution.
+
 ## Layered designs
 
 Read `design_catalog` for starting points. For `design_preview`, pass

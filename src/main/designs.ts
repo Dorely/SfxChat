@@ -70,7 +70,7 @@ export class Designs {
           const media=new RenderSources(this.service,this.docs,a.projectId,signal);
           await loadPlan(media,plan);
           const output=await renderOffline(media,{kind:'design',plan,part,stems:'none'});
-          return {...await listeningCopy(output.audio,a.startSeconds,a.seconds),revision:record?.revision,part,
+          return {...await listeningCopy(output.audio,a.startSeconds,a.seconds,a.stereo),revision:record?.revision,part,
             ...timing(plan.design),seed:plan.design.seed,levels:output.levels,events:output.events};
         });
       }
