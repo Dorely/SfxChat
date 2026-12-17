@@ -1,5 +1,21 @@
 # Source provenance
 
+## Recording and direct media import (2026-12-17)
+
+Reviewed [Electron session permissions](https://www.electronjs.org/docs/latest/api/session),
+[media constraints](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia),
+[device enumeration](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/enumerateDevices)
+and [AudioWorklet processing](https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletProcessor/process).
+See [FFmpeg releases](https://ffmpeg.org/download.html),
+[licensing](https://ffmpeg.org/legal.html) and [stream selection](https://ffmpeg.org/ffmpeg.html).
+The official [9.1 source](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz)
+has SHA-256 `1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433`.
+Its detached signature verified with the [published release key](https://ffmpeg.org/ffmpeg-devel.asc),
+fingerprint `FCF986EA15E6E293A5644F10B4322F04D67658D8`. Key ownership was
+not independently certified. The two reduced binaries use the unmodified source
+and [rebuild script](../third-party/ffmpeg/rebuild.sh). See the
+[notices](../THIRD_PARTY_NOTICES.md) for distribution and replacement details.
+
 ## Generative Studio (2026-12-16)
 
 The pattern and performance logic, additive synthesis, voice modulation, effects

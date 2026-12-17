@@ -66,6 +66,38 @@ read the renderer’s scoped asset, view, review and comparison tray via
 `workspace_selection`. A cursor changes when the selection changes. Reporting
 is debounced and unavailable after disconnect. Only a user can start playback.
 
+## Recording, ingestion and local jobs
+
+Schema v8 adds project-owned recording requests and workshop jobs. A request
+UUID and digest recover a submitted job. Each completed output ID is recorded
+as work progresses. Local work runs serially, observes cancellation and becomes
+interrupted on restart. Shutdown aborts queued work. Project deletion checks
+running edits and jobs first. Capture reservations also guard navigation.
+
+The renderer must reserve a pending recording brief before opening a microphone.
+The Electron media grant is scoped to a short user-interface request from the
+main frame for audio only. Browser development uses browser permissions.
+Agent operations can navigate and exchange briefs and revisions. Only the
+fixed renderer IPC accepts ordered blocks of interleaved float32 samples.
+A silent AudioWorklet captures the input. Pre-roll stays in renderer memory,
+active samples stream to a private partial file, and the main process verifies
+levels, order and size. Preview reads a bounded window. Keep writes the WAV
+header and registers both the asset and a new brief revision. Disconnect and
+discard remove pending captures. On restart abandoned partial takes are removed.
+Limits are two hours and 4.2 GB per take, whichever comes first.
+
+Imports stage private copies before registration. Directory traversal skips
+symlinks and caps the batch at 1000 files. Download uses HTTPS on port 443,
+pins a public IPv4 address per hop, limits redirects, and sends no credentials.
+Stored URLs omit queries and fragments. File size is bounded to 8 GiB.
+The bundled FFmpeg 9.1 process accepts a staged local input and a generated
+output path. SfxChat chooses its arguments, stream and format. Compatible WAV,
+MIDI and small MP3/Vorbis files stay native. Other media retain the exact
+container at `originals/<id>.source` and a separately hashed float32 WAV.
+Choose downmix when the native speaker layout cannot be decoded. The original
+and playable export paths both stream and verify SHA-256. Attribution edits
+retain prior values and are independent of audio bytes. Usage is user-supplied.
+
 ## Persistence and originals
 
 SQLite uses WAL, foreign keys, transactional migrations, and FTS5 search. Schema v7 keeps production sessions in the existing conversations table so
@@ -98,10 +130,10 @@ renamed before database registration. Provenance includes SHA-256, bytes, probed
 duration, exact prompt/settings, request ID/usage when returned, and revision parent.
 Invalid returned audio remains preserved but fails its job. A crash between file
 write and database commit can leave an unreferenced original; startup does not delete
-it or regenerate. Imports validate WAV/MP3/Ogg Vorbis/MIDI before copying. Ogg Vorbis
+it or regenerate. Staged imports are probed before registration. Ogg Vorbis
 originals decode through the bundled helper (`decode`, libvorbisfile, to 32-bit float
 WAV within the editing bounds), so they edit, analyze and convert like other audio.
-Import reads a file's own loop (the first WAV `smpl` loop, or Ogg `LOOPSTART` with
+For native sources up to 64 MiB, import reads a file's own loop (the first WAV `smpl` loop, or Ogg `LOOPSTART` with
 `LOOPLENGTH`/`LOOPEND` sample tags) into the asset's `loopPoint`. An import entry may
 carry a name, tags and description; otherwise the asset takes the file's title tag, then
 its filename. When a generation's returned length misses its requested length (effect
@@ -128,7 +160,7 @@ without re-rendering. Playback uses the workbench's exclusive player state.
 and caches at most one decoded asset. `audio.ts` decodes MP3 with pinned
 `mpg123-decoder` (gapless enabled), or RIFF PCM 8/16/24/32-bit and IEEE float
 32/64-bit WAV locally. Decode errors fail rather than permit edits across gaps.
-Source bytes are bounded to 64 MiB and decoded float samples to 192 MiB (about
+WAV trims and spectrograms read bounded 64 MiB windows. Range playback streams large files through the same exclusive audition owner. Whole-file source bytes are bounded to 64 MiB and decoded float samples to 192 MiB (about
 nine minutes of 44.1 kHz stereo, covering full provider tracks); processing yields
 between blocks. Shutdown waits for pending edits and analysis; edits cannot commit
 after the service closes. Original import/export support is independent of these

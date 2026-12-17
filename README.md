@@ -28,6 +28,30 @@ a Codex login on Linux needs a running Secret Service keyring such as GNOME Keyr
 KWallet; without one, SfxChat reports secure storage as unavailable instead of storing
 secrets in plain text.
 
+## Record and import in the Workshop
+
+Open **Workshop → Record** and create a brief, or have an external agent
+send one with `recording_request`. Choose the microphone, channel count,
+rate and pre-roll. **Enable microphone** arms the input. Use **Record now**
+or choose a threshold trigger before arming. Pause, mark events and stop.
+Preview a take, keep it as a float WAV or discard it. Only kept takes enter
+the library. **Finish brief** returns your notes and signals the agent.
+Input processing is device-dependent. A raw request asks for echo cancellation,
+noise suppression and automatic gain to be off. The saved metadata includes
+the settings reported by the browser. The app never monitors the mic to speakers.
+
+**Workshop → Import** accepts absolute files, folders and direct public
+HTTPS media links. Supply media you can use and record its source and usage.
+For YouTube and similar sites, provide an authorized local copy or direct
+media file. The importer does not browse watch pages or use account cookies.
+Choose an audio track by its zero-based index and optionally mix down to mono
+or stereo. WAV, MP3, Vorbis, FLAC, AIFF, AAC, M4A, Opus, MP4, MOV, WebM,
+MKV and MIDI are supported subject to codec and channel layout. Allow space
+for both the source (up to 8 GiB) and any decoded WAV (under 4 GiB).
+See **Jobs** for cancellation and per-item errors. Inspect the asset to edit
+attribution or export its exact original container. The bundled local decoder
+requires no separate FFmpeg install. See the [workshop guide](resources/skill/references/workshop.md).
+
 ## Generative Studio in v0.4
 
 Give your agent a musical idea or a sound cue to develop locally. For example,
@@ -313,9 +337,9 @@ Use `--media-out` to give a compatible external agent a listening copy or
 spectrogram. The agent's host determines its ability to hear the result.
 A text-only agent can prepare a comparison for you to audition.
 
-Editing supports MP3 and RIFF PCM/float WAV, up to 64 MiB of source bytes and
-192 MiB of decoded float samples. Unsupported WAV encodings remain available for original-file
-playback/export. Edits use decoded duration (which can differ from MP3 metadata),
+The editor streams WAV ranges, including from long decoded soundtracks.
+Choose a range up to 64 MiB decoded for WAV trimming and spectrograms.
+Whole-file operations support 64 MiB encoded and 192 MiB of decoded float samples. Edits use decoded duration (which can differ from MP3 metadata),
 round endpoints to nearest sample frames, and save float32 WAV without another lossy
 encode. Zero fades preserve retained decoded samples; optional fades change only
 their edge samples. Preview gain does not affect saved audio. Research findings and

@@ -1,3 +1,29 @@
+# Recording and acquisition v0.6.0 (2026-12-17)
+
+- Windows and WSL Ubuntu x64 passed typecheck and the production build.
+  Both CLI builds ran. The WSL app also decoded a chosen stream to mono.
+- Built the reduced FFmpeg executable on WSL for Linux and Windows x64.
+  The Windows build decoded the second AAC track of a local two-track MP4
+  to float WAV. The local Linux app imported that stream and a folder of
+  FLAC, MP4 and 202 s stereo WAV. Exported MP4 bytes matched the container
+  hash. A streamed copy of the 77,568,092-byte WAV also matched the source.
+- The WSL CLI saved an intro and crossfaded loop at 196.24–200.17 s with
+  absolute frames 9,419,520–9,608,160 at 48 kHz. Created a spectrogram at
+  199–201 s and a one-second listening clip at 200 s. Retried the same
+  request UUID, cancelled a new batch and confirmed loopback URL rejection.
+  Edited attribution, confirmed prior values survived and checked URL
+  query removal. Direct HTTPS imported a 22,317-byte
+  [leaf recording by Brandon Morris](https://opengameart.org/content/random-sounds-samples).
+  Host listening to the resulting 1.4 s WAV indicated brief dry rustling.
+  This was a model observation. No human approval or creative rating is implied.
+- In the real Linux browser development UI, opened an agent-supplied brief
+  with the microphone off, completed it with a note, and checked revision 2
+  through recording_wait. Imported a local file with tags and inspected its
+  source record. Started one-shot playback of the 202 s source and stopped
+  it with Loop off. Closed the tab and stopped the development host.
+  No physical microphone, OS permission, paid call, native desktop integration
+  or installed-package launch was exercised. The Windows app was left running.
+
 # CLI workstation v0.5.0 (2026-12-17)
 
 - Windows and WSL Ubuntu x64 passed `npm run typecheck` and `npm run build`

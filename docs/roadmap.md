@@ -7,8 +7,8 @@ belongs to the external agent's host. Exports stay engine-neutral.
 
 ## Workshop milestones
 
-1. CLI as sole agent interface, project-based operation, file media and live selection.
-2. Human-activated recording with briefs, media and soundtrack import, long sources and provenance.
+1. Shipped in v0.5 — CLI as sole agent interface, project-based operation, file media and live selection.
+2. Shipped in v0.6 — Human-activated recording with briefs, media and soundtrack import, long sources and provenance.
 3. Multiresolution exploration, audition reels, slicing, sample pools and shared vault.
 4. Non-destructive processing, batching, dynamics, timing and pitch.
 5. Layered effects with synchronization, nested recipes and macro parameters.

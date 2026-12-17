@@ -1,0 +1,44 @@
+.workspace-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.workspace-tabs button { white-space: nowrap; flex-shrink: 0; }
+@media (max-width: 1150px) { .workspace-tabs button { padding: 0 8px; gap: 5px; } }
+.workshop { flex: 1; min-height: 0; overflow: auto; padding: 20px 32px 48px; color: var(--text); }
+.workshop, .wk-panel, .wk-stack, .wk-row, .wk-fields { min-width: 0; }
+.wk-heading, .wk-row, .wk-tabs { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.wk-heading { justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.wk-heading h1 { font-size: 24px; letter-spacing: -.035em; margin: 0; }
+.wk-tabs { gap: 4px; border-radius: 10px; background: var(--sunken); border: 1px solid var(--line); padding: 4px; }
+.wk-tabs button { padding: 7px 16px; border: none; color: var(--muted); background: none; font-size: 13px; border-radius: 6px; }
+.wk-tabs button[aria-pressed=true] { background: var(--surface-3); color: var(--accent); }
+.wk-tabs button:hover { color: var(--text); }
+.wk-split { display: grid; grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); align-items: start; gap: 20px; }
+.wk-stack { display: flex; flex-direction: column; gap: 16px; }
+.wk-panel { padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; color: var(--text-2); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.wk-panel > :last-child { margin-bottom: 0; }
+.wk-panel :is(h2,h3) { color: var(--text); margin: 0 auto 0 0; font-size: 16px; letter-spacing: -.02em; }
+.wk-panel h2 { font-size: 18px; }
+.wk-panel p { color: var(--muted); margin: 10px 0; }
+.wk-panel .wk-brief { color: var(--text); white-space: pre-wrap; }
+.workshop [role=alert], .wk-panel [role=alert], .wk-meter b { color: var(--danger); }
+.wk-panel label { display: flex; flex-direction: column; gap: 6px; color: var(--text-2); margin: 12px 0; min-width: 0; font-size: 13px; }
+.wk-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(168px, 100%),1fr)); column-gap: 12px; margin: 10px 0; align-items: end; }
+.wk-panel .wk-fields > label, .wk-panel .wk-row > label { margin: 6px 0; }
+.wk-panel :is(input:not([type=checkbox],[type=range]), select, textarea) { width: 100%; min-width: 0; max-width: 100%; padding: 9px 10px; background: var(--sunken); color: var(--text); border: 1px solid var(--line-strong); border-radius: 6px; font-size: 13px; }
+.wk-panel textarea { resize: vertical; }
+.wk-panel label:has(> input[type=checkbox]) { flex-direction: row; align-items: center; min-height: 34px; }
+.wk-panel :is(input,progress) { accent-color: var(--accent); }
+.wk-panel :focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.wk-panel .wk-row > input { flex: 1; min-width: 120px; }
+.wk-panel .wk-row { margin: 10px 0; }
+.wk-panel > .wk-row:first-child { margin-top: 0; }
+.wk-panel details { margin: 12px 0; }
+.wk-panel summary { cursor: pointer; color: var(--text); }
+.wk-panel pre { max-height: 360px; overflow: auto; white-space: pre-wrap; background: var(--sunken); color: var(--text-2); padding: 14px; font: 12px/1.6 var(--font-mono); border-radius: 6px; }
+.wk-tag { padding: 3px 9px; border-radius: 12px; color: var(--accent); background: var(--accent-soft); font: 12px var(--font-mono); }
+.wk-recording { color: var(--danger); background: var(--danger-bg); }
+.wk-meter { font: 12px var(--font-mono); background: var(--sunken); border-radius: 8px; border: 1px solid var(--line); padding: 12px; margin: 16px 0; }
+.wk-meter strong { font-size: 20px; color: var(--text); margin-right: auto; }
+.wk-trace { display: flex; align-items: center; justify-content: flex-end; height: 70px; margin: 12px 0; overflow: hidden; background: linear-gradient(transparent 49%, var(--line-strong) 49%, var(--line-strong) 51%, transparent 51%); }
+.wk-trace i { width: calc(100% / 120); background: var(--accent); border-right: 1px solid var(--sunken); }
+.wk-meter small { color: var(--muted); font-size: 11px; }
+.source-detail { padding: 14px; margin-top: 12px; }
+@media (max-width: 980px) { .wk-split { grid-template-columns: 1fr; } .workshop { padding: 16px; } }

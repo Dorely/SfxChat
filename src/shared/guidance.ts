@@ -1,3 +1,4 @@
+import workshop from '../../resources/skill/references/workshop.md?raw';
 import design from '../../resources/skill/references/design.md?raw';
 import sfx from '../../resources/skill/references/elevenlabs-sfx.md?raw';
 import editing from '../../resources/skill/references/editing.md?raw';
@@ -18,6 +19,7 @@ import generative from '../../resources/skill/references/generative.md?raw';
 
 /** Canonical text: Vite and the CLI build both embed these exact installed references. */
 export const guidanceDocuments: Record<string, string> = {
+  'workshop.md': workshop,
   'generative.md': generative,
   'design.md': design, 'elevenlabs-sfx.md': sfx, 'editing.md': editing,
   'workflow.md': workflow, 'elevenlabs-music.md': elevenlabs, 'gemini-lyria.md': lyria,

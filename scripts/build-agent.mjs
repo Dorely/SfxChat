@@ -26,6 +26,13 @@ const pinned = runtimes[process.platform];
 const runtimeSource = `https://nodejs.org/dist/${nodeVersion}/${pinned.file}`;
 const runtimePath = join(output, windows ? 'sfxchat-runtime.exe' : 'sfxchat-runtime');
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const decoder = join(root, 'third-party/ffmpeg', windows ? 'windows-x64.bin' : 'linux-x64.bin');
+const decoderPath = join(output, windows ? 'sfxchat-media.exe' : 'sfxchat-media');
+const expected = windows ? '6e925ea8140bfccee4eaed6f849ee34fc69308dceadc21e3a49ef928ffc86e61' : '71969831d6262177808800862da83d48de59e9b672994d70c59c446653402e56';
+if (sha256(await readFile(decoder)) !== expected || sha256(await readFile('third-party/ffmpeg/ffmpeg-9.1.tar.xz')) !== '1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433') throw new Error('FFmpeg distribution checksum mismatch.');
+await copyFile(decoder, decoderPath);
+if (!windows) await chmod(decoderPath, 0o755);
+
 const download = async () => {
   const response = await fetch(runtimeSource);
   if (!response.ok) throw new Error('Could not download the pinned Node runtime.');

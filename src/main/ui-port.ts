@@ -10,6 +10,7 @@ export class RendererPort implements UiPort {
   private playback: PlaybackState = { status: 'stopped', updatedAt: new Date().toISOString() };
   private ready = false;
   constructor(private window: () => BrowserWindow | null, private store: Store, private browser?: { available(): boolean; send(command: UiCommand): void }) {}
+  beforeNavigate?: () => void;
   private selected?: WorkspaceSelection & { cursor: string };
   select(selection: WorkspaceSelection) {
     const { projectId, sessionId, assetId, reviewId, excerpts } = selection;
@@ -36,7 +37,7 @@ export class RendererPort implements UiPort {
     if (((!window || window.isDestroyed()) && !this.browser?.available()) || !this.ready) throw new WorkbenchError('UI_UNAVAILABLE', 'The audition UI is not ready. Try again after it opens.');
     if (this.pending.size && input.action !== 'stop') throw new WorkbenchError('UI_BUSY', 'Another client is changing the audition UI. Inspect playback status and retry after it completes.');
     if (input.action === 'stop' && this.currentSession !== input.sessionId) return this.state(input.sessionId);
-    if (input.action !== 'stop') { this.store.setActiveProject(input.projectId); window?.show(); window?.focus(); }
+    if (input.action !== 'stop') { this.beforeNavigate?.(); this.store.setActiveProject(input.projectId); window?.show(); window?.focus(); }
     const command: UiCommand = { ...input, id: randomUUID() };
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { this.pending.delete(command.id); reject(new WorkbenchError('UI_TIMEOUT', 'The audition UI did not acknowledge the command. Inspect playback status before trying again.')); }, 15000);

@@ -53,3 +53,27 @@ Licenses, corresponding source archives, hashes and replacement/rebuild directio
 are in [third-party/wasm-synthesis](third-party/wasm-synthesis/README.md) and ship
 with the app. The browser engine and Node dependency remain separate replaceable
 files. GeneralUser's license and sample-provenance caveat above apply to this path.
+
+## FFmpeg 9.1
+
+SfxChat uses a separately executable build of [FFmpeg](https://ffmpeg.org/),
+copyright the FFmpeg developers, under the GNU Lesser General Public License
+version 2.1 or later. See the unmodified [license](third-party/ffmpeg/COPYING.txt),
+[upstream licensing notes](third-party/ffmpeg/LICENSE.txt) and
+[MinGW-w64 notice](third-party/ffmpeg/mingw-NOTICE.txt). FFmpeg comes without
+warranty. The application does not link FFmpeg libraries into its own process.
+The closed set of formats and filters is configured with autodetection and
+networking disabled. No GPL or nonfree build options are enabled.
+
+The corresponding [source archive](third-party/ffmpeg/ffmpeg-9.1.tar.xz),
+[signature](third-party/ffmpeg/ffmpeg-9.1.tar.xz.asc), notices and
+[build script](third-party/ffmpeg/rebuild.sh) ship unpacked under
+`resources/app.asar.unpacked/third-party/ffmpeg`. Extract the archive and in
+a fresh build directory run `sh /path/to/rebuild.sh /path/to/ffmpeg-9.1 linux`
+or substitute `windows` for the MinGW cross build. The distributed binaries
+were built on Ubuntu 24.04 x64 with GCC and MinGW-w64 GCC 13 POSIX.
+Copy your executable in place of `resources/agent/sfxchat-media`
+(with the executable suffix on Windows). For development builds replace
+the appropriate binary under `third-party/ffmpeg` and update the checksums
+in `scripts/build-agent.mjs`. Source and DLL provenance is recorded in
+[the source notes](docs/sources.md).

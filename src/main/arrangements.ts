@@ -884,8 +884,8 @@ export class Arrangements {
         throw new Error("Invalid package source or hash.");
     }
     for (const source of manifest.sources) {
-      const asset = await this.service.media.import(
-        join(root, source.file),
+      const asset = await this.service.media.acquire(
+        { path: join(root, source.file) },
         projectId,
         "effect",
       );

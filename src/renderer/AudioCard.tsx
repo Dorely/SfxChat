@@ -16,7 +16,7 @@ function formatDuration(duration: number | null) {
 }
 
 const waveformCache = new Map<string, number[]>();
-const Waveform = memo(function Waveform({ active, url }: { active?: boolean; url: string }) {
+const Waveform = memo(function Waveform({ active, url, asset }: { active?: boolean; url: string; asset: Asset }) {
   const element = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
   const [bars, setBars] = useState<number[]>(() => waveformCache.get(url) ?? [])
@@ -36,6 +36,13 @@ const Waveform = memo(function Waveform({ active, url }: { active?: boolean; url
     const controller = new AbortController()
     const decode = async () => {
       try {
+        if (asset.bytes > 32 * 1024 ** 2) {
+          const { bins } = await window.sfx.analyzeAudio(asset.id, { bins: 48 })
+          const bars = bins.map(bin => Math.round(16 + Math.min(bin.peak, 1) * 72))
+          waveformCache.set(url, bars)
+          if (!cancelled) setBars(bars)
+          return
+        }
         const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
         if (!AudioContextClass) return
         const response = await fetch(url, { signal: controller.signal })
@@ -62,7 +69,7 @@ const Waveform = memo(function Waveform({ active, url }: { active?: boolean; url
     }
     void decode()
     return () => { cancelled = true; controller.abort() }
-  }, [url, visible])
+  }, [url, visible, asset.id, asset.bytes])
   return <div ref={element} className={`waveform ${active ? 'waveform-active' : ''} ${bars.length ? '' : 'waveform-loading'}`} aria-hidden="true">{(bars.length ? bars : Array.from({ length: 48 }, () => 16)).map((height, index) => <i key={index} style={{ height: `${height}%` }} />)}</div>
 })
 
@@ -148,7 +155,7 @@ export function AudioCardFrame({ asset, selected = false, isPlaying, paused = fa
       <span className={`review-mark review-${review}`} title={review} role="img" aria-label={`Review: ${review}`}><Icon name={review === 'accepted' ? 'check' : review === 'rejected' ? 'x' : 'dot'} /></span>
     </div>
     <SeekSurface className="card-waveform" name={name} position={position} duration={duration} active={isPlaying || paused} loopStart={loopStart} onSeek={disabled ? undefined : onSeek}>
-      {asset.kind === 'midi' ? <MidiRoll active={isPlaying} assetId={asset.id} /> : <Waveform active={isPlaying} url={window.sfx.mediaUrl(`asset/${asset.id}`)} />}
+      {asset.kind === 'midi' ? <MidiRoll active={isPlaying} assetId={asset.id} /> : <Waveform asset={asset} active={isPlaying} url={window.sfx.mediaUrl(`asset/${asset.id}`)} />}
     </SeekSurface>
     <div className="card-transport"><span className="card-playback-time">{playbackTime(position)} / {playbackTime(duration)}</span>{paused && <span className="card-paused">Paused</span>}</div>
     <div className="asset-card-bottom"><span className={`kind-chip kind-${asset.kind ?? 'effect'}`}>{asset.kind === 'midi' ? 'MIDI' : asset.kind === 'voice' ? 'VOICE' : asset.kind === 'music' ? 'MUSIC' : 'SFX'}</span><div className="asset-tags">{asset.tags.slice(0, 3).map(tag => <span key={tag}>{tag}</span>)}</div><span className="asset-date">{shortDate(asset.createdAt)}</span></div>

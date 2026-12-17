@@ -3,6 +3,19 @@
 The v0.5 desktop and local agent workbench ship for Windows and Linux. Platform and provider evidence
 is recorded in [verification](docs/verification.md).
 
+## Sound workshop
+
+| Path | Ownership |
+| --- | --- |
+| [src/shared/workshop.ts](src/shared/workshop.ts), [src/main/workshop.ts](src/main/workshop.ts) | Durable local jobs, cancellation and progress. |
+| [src/shared/acquisition.ts](src/shared/acquisition.ts) | Import, source attribution, recording and brief schemas. |
+| [src/main/sources.ts](src/main/sources.ts) | Stage files and direct public media, folder batches, local codec and verified copies. |
+| [src/main/recordings.ts](src/main/recordings.ts) | Brief revisions, private WAV capture, previews and take registration. |
+| [src/renderer/Workshop.tsx](src/renderer/Workshop.tsx), [workshop.css](src/renderer/workshop.css) | Workshop navigation, import, attribution and local job status. |
+| [src/renderer/Recorder.tsx](src/renderer/Recorder.tsx), [capture.ts](src/renderer/capture.ts), [recording-worklet.ts](src/renderer/recording-worklet.ts) | Brief editor, microphone controls, pre-roll, level display and PCM blocks. |
+| [resources/skill/references/workshop.md](resources/skill/references/workshop.md) | Agent workflow for local media and recording handoff. |
+| [third-party/ffmpeg](third-party/ffmpeg) | FFmpeg 9.1 source archive, signature, license and MinGW notices, rebuild script and two pinned x64 binaries. |
+
 ## Local workstation additions
 
 | File | Responsibility |
@@ -100,7 +113,7 @@ is recorded in [verification](docs/verification.md).
 | [src/renderer/ProviderSettings.tsx](src/renderer/ProviderSettings.tsx) | Vendor key entry, encrypted-key conflict selection, and voice defaults. |
 | [src/shared/music-models.ts](src/shared/music-models.ts) | Music provider presets, reviewed model catalogs, and app-side duration bounds. |
 | [src/main/music-registry.ts](src/main/music-registry.ts) | Music model target registry and active/override resolution through shared vendor keys. |
-| [src/main/store.ts](src/main/store.ts) | SQLite schema v7 migrations, project reviews/shared Playground, lifecycle locks/history, workspace deletion and request replay, FTS5, assets, job sessions, and recovery. |
+| [src/main/store.ts](src/main/store.ts) | SQLite schema v8 migrations, project reviews/shared Playground, lifecycle locks/history, workspace deletion and request replay, FTS5, assets, job sessions, and recovery. |
 | [src/main/media.ts](src/main/media.ts) | Original storage, import, integrity checks, PCM16 conversion, serialized editing/analysis, bounded decoded cache, streamed/decoded frame sources, and cached musical features for analysis, loop search, and seam renders. |
 | [src/shared/listening.ts](src/shared/listening.ts) | Comparison recipes, timelines, annotation and media contracts. |
 | [src/main/listening.ts](src/main/listening.ts) | Bounded audition, scene mixing, comparison replay and source mapping for notes. |

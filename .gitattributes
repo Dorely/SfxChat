@@ -34,3 +34,7 @@
 /resources/soundfonts/*.sf2 -text
 *.svg text eol=lf
 *.sh text eol=lf
+/third-party/ffmpeg/*.txt -text whitespace=-blank-at-eol,-space-before-tab
+/third-party/ffmpeg/*.asc -text
+/third-party/ffmpeg/*.tar.xz binary
+/third-party/ffmpeg/*.bin binary

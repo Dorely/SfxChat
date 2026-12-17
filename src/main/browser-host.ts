@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { createServer, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, sep, extname } from 'node:path';
@@ -51,7 +53,9 @@ export async function startBrowserHost(options: {
         const headers = new Headers(); if (request.headers.range) headers.set('range', request.headers.range);
         const result = await options.media(new Request(`sfx-media://${url.pathname.slice(7)}`, { headers }));
         response.writeHead(result.status, Object.fromEntries([...result.headers].filter(([key]) => key !== 'access-control-allow-origin')));
-        response.end(Buffer.from(await result.arrayBuffer())); return;
+        if (result.body) await pipeline(Readable.fromWeb(result.body as import('node:stream/web').ReadableStream), response);
+        else response.end();
+        return;
       }
       if (request.method !== 'GET' || (request.headers['sec-fetch-site'] && !['none', 'same-origin'].includes(String(request.headers['sec-fetch-site'])))) { response.writeHead(403); response.end(); return; }
       const path = resolve(directory, '.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));

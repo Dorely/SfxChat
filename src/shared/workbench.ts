@@ -39,7 +39,7 @@ export interface WorkspaceSelection {
   excerpts: { assetId: string; region?: import('./types').TrimInput; reference?: boolean }[];
 }
 export interface PlaybackState { status: 'stopped' | 'playing' | 'paused' | 'error'; assetId?: string; reviewId?: string; error?: string; updatedAt: string }
-export interface UiCommand { id: string; action: 'open' | 'stop'; projectId: string; sessionId: string; reviewId?: string }
+export interface UiCommand { id: string; action: 'open' | 'record' | 'stop'; recordingId?: string; projectId: string; sessionId: string; reviewId?: string }
 export interface OperationResponse { ok: boolean; result?: unknown; error?: { code: string; message: string; details?: unknown } }
 export class WorkbenchError extends Error {
   constructor(public code: string, message: string, public details?: unknown) { super(message); }

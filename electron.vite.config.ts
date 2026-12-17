@@ -7,6 +7,7 @@ import type { Plugin } from 'vite';
 
 const browserAudio: Record<string, string> = {
   'arrangement-worker.js': 'src/renderer/arrangement-worker.ts',
+  'recording-worklet.js': 'src/renderer/recording-worklet.ts',
   'arrangement-worklet.js': 'src/renderer/arrangement-worklet.ts',
 };
 const fluidFile = 'libfluidsynth-2.4.6.js';

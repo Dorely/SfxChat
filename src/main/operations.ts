@@ -1,3 +1,8 @@
+import { Workshop } from './workshop';
+import { Recordings } from './recordings';
+import { exportSource, ingest, safeUrl } from './sources';
+import { workshopDefinitions } from '../shared/workshop';
+import { acquisitionDefinitions, fileImportSchema, type SourceJob, type RecordingBrief } from '../shared/acquisition';
 import { annotate, compare, listen } from './listening';
 import { compareSchema, annotationSchema } from '../shared/listening';
 import { isAbsolute } from 'node:path';
@@ -21,9 +26,9 @@ const wait = { timeoutMs: z.number().int().min(0).max(30000).default(10000) };
 const generation = { ...production, requestId: z.string().uuid().describe('Keep this ID to recover the same request without purchasing another batch.') };
 const obj = <T extends z.ZodRawShape>(shape: T) => z.object(shape).strict();
 const assetId = idSchema.describe('Asset ID. A unique ID prefix of at least 8 characters or an exact asset name also resolves.');
-const importEntry = z.union([z.string().min(1), z.object({ path: z.string().min(1), name: z.string().trim().min(1).max(200).optional(), tags: z.array(z.string().trim().min(1)).max(64).optional(), description: z.string().max(10000).optional() }).strict()]);
+const importEntry = z.union([z.string().min(1), fileImportSchema]);
 /** Operations whose `id` names an asset; their asset arguments accept ID prefixes and exact names. */
-const ASSET_ID_OPERATIONS = new Set(['inspect_asset', 'update_asset', 'analyze_audio', 'find_loop_points', 'trim_asset', 'spectrogram_view', 'audio_listen', 'export_asset']);
+const ASSET_ID_OPERATIONS = new Set(['source_attribution', 'export_source', 'inspect_asset', 'update_asset', 'analyze_audio', 'find_loop_points', 'trim_asset', 'spectrogram_view', 'audio_listen', 'export_asset']);
 /** Appended to validation errors on these top-level fields, which callers most often get wrong. */
 const FIELD_HINTS: Record<string, string> = {
   requestId: 'generate a new random UUID (for example crypto.randomUUID()) for each new request; reuse an earlier requestId only to recover that same request',
@@ -33,6 +38,8 @@ const FIELD_HINTS: Record<string, string> = {
 const exportFields = { destination: z.string().min(1), format: z.enum(['original', 'wav', 'ogg']).default('original'), oggQuality: z.number().finite().min(0).max(10).default(5).describe('Ogg Vorbis VBR quality on the usual 0-10 scale (oggenc -q); default 5, higher is larger and more transparent. Ignored for other formats.') };
 export const operationDefinitions = {
   ...arrangementOperationDefinitions,
+  ...workshopDefinitions,
+  ...acquisitionDefinitions,
   status: { schema: obj({}), description: 'App readiness and provider status, without secrets.' },
   guidance: { schema: obj({ topics: z.array(z.string().min(1)).min(1).max(24).optional() }), description: 'Read shared guidance by topic filename (generative, music-craft, arranging, synthesis, mixing, local-workflow, editing, or provider references). Omit topics for the compatible complete response. Hash always covers the complete guidance manifest.' },
   workspace_selection: {
@@ -65,9 +72,9 @@ export const operationDefinitions = {
     compact:z.boolean().optional(), offset:z.number().int().min(0).optional(), limit:z.number().int().min(1).max(100).optional(),
     observationsOnly:z.boolean().optional(), origin:z.enum(['agent','user']).optional()
   }), description: 'Search assets and attributed listening notes. Use compact:true for a page of IDs, names, duration, render family and playable moments. Filter by origin, kind, duration, parent, role (mix, stem ID, track role or tag), review and tags. Full records remain available via inspect_asset.' },
-  inspect_asset: { schema: obj({ ...project, id: assetId }), description: 'Read immutable provenance and current asset metadata, plus filePath: the stored original file. Read it, never modify, move or delete it; use export_asset for copies.' },
+  inspect_asset: { schema: obj({ ...project, id: assetId }), description: 'Read immutable provenance and current asset metadata, plus filePath: the stored playable file. For converted imports use export_source for the exact container. Read it, never modify, move or delete it; use export_asset for copies.' },
   update_asset: { schema: obj({ ...production, id: assetId, patch: patchSchema }), description: 'Name, tag, organize, and review an asset, or set its loopPoint (where it repeats when looped, e.g. the in-game loop offset of an imported track), without changing its bytes.' },
-  import_audio: { schema: obj({ ...production, paths: z.array(importEntry).min(1).max(128), kind: assetKindSchema.default('effect') }), description: 'Import WAV, MP3, Ogg Vorbis, or MIDI files into this project/session. Each entry is an absolute path, or { path, name, tags, description } to name and tag the asset on import; without a name the file\'s own title tag is used, then the filename. A WAV smpl loop or Ogg LOOPSTART/LOOPLENGTH tags become the asset loopPoint.' },
+  import_audio: { schema: obj({ ...production, paths: z.array(importEntry).min(1).max(128), kind: assetKindSchema.default('effect') }), description: 'Import local audio, video soundtracks or MIDI files into this project/session. Each entry is an absolute path, or { path, name, tags, description } to name and tag the asset on import; without a name the file\'s own title tag is used, then the filename. A WAV smpl loop or Ogg LOOPSTART/LOOPLENGTH tags become the asset loopPoint.' },
   set_playground: { schema: obj({ ...project, assetIds: z.array(assetId) }), description: 'Arrange the project’s shared comparison board.' },
   analyze_audio: { schema: obj({ ...project, id: assetId, input: analysisSchema.default({}) }), description: 'Measure exact sample-frame amplitude, events and seam data; musical:true adds tempo, beat/bar grid, key and LUFS estimates. Not semantic listening.' },
   find_loop_points: { schema: obj({ ...project, id: assetId, input: loopSearchSchema.default({}) }), description: 'Rank loop-point candidates for music (whole bars on the beat grid, optional intro) or ambience/texture, refined to exact frames with seam metrics and a recommended crossfade. Heuristic ranking; audition with audio_listen loopSeam, save with trim_asset loop:true.' },
@@ -102,8 +109,14 @@ export class Operations {
   private pending = new Set<Promise<unknown>>();
   private stopped = false;
   readonly arrangements: Arrangements;
-  constructor(private service: WorkbenchService, private ui: UiPort, private exporter: Exporter, font: () => Promise<SoundfontInfo>) { this.arrangements = new Arrangements(service, font); }
-  async close() { this.stopped = true; await Promise.allSettled([...this.pending]); await this.arrangements.close(); }
+  readonly workshop: Workshop;
+  readonly recordings: Recordings;
+  constructor(private service: WorkbenchService, private ui: UiPort, private exporter: Exporter, font: () => Promise<SoundfontInfo>) {
+    this.arrangements = new Arrangements(service, font);
+    this.workshop = new Workshop(service.store);
+    this.recordings = new Recordings(service);
+  }
+  async close() { this.stopped = true; await Promise.allSettled([this.recordings.discard(), this.workshop.close(), ...this.pending]); await this.arrangements.close(); }
   call(name: string, raw: unknown, origin: 'user' | 'agent' = 'agent'): Promise<unknown> {
     if (this.stopped) return Promise.reject(new WorkbenchError('CLOSING', 'SfxChat is closing.'));
     if (!Object.hasOwn(operationDefinitions, name)) return Promise.reject(new WorkbenchError('UNKNOWN_OPERATION', 'Unknown workbench operation.'));
@@ -170,6 +183,41 @@ export class Operations {
     const sessionJobs = () => store.jobs(a.projectId).filter(j => !a.sessionId || j.conversationId === a.sessionId);
     const getJobs = () => a.jobIds.map((id: string) => { const job = sessionJobs().find(j => j.id === id); if (!job) throw new WorkbenchError('NOT_FOUND', 'Job not found in session.'); return job; });
     switch (name) {
+      case 'workshop_jobs': return a.jobId ? this.workshop.get(a.projectId, a.jobId) : this.workshop.list(a.projectId, a.limit);
+      case 'workshop_wait': return this.workshop.wait(a.projectId, a.jobId, a.wait);
+      case 'workshop_cancel': return this.workshop.cancel(a.projectId, a.jobId);
+      case 'ingest_media': {
+        const input = a as SourceJob;
+        return this.workshop.submit(name, 'Import media', input, job => ingest(s, input, job));
+      }
+      case 'source_attribution': {
+        const asset = store.asset(a.id, a.projectId), info = asset.acquisition;
+        if (!info) throw new Error('Select an imported source or recording.');
+        const history = info.attributionHistory ?? [];
+        if (a.expectedRevision !== history.length) throw new WorkbenchError('REVISION_CONFLICT', 'Source attribution has changed. Read the asset again.');
+        if (a.attribution.url) a.attribution.url = safeUrl(a.attribution.url);
+        return store.updateAsset(asset.id, { acquisition: { ...info, attribution: a.attribution, attributionHistory: [...history, { at: new Date().toISOString(), prior: info.attribution }] } }, a.projectId);
+      }
+      case 'export_source': return exportSource(s.media.root, store.asset(a.id, a.projectId), a.destination);
+      case 'recording_request':
+      case 'recording_open': {
+        const request = name === 'recording_request' ? this.recordings.create(a as RecordingBrief) : this.recordings.get(a.projectId, a.recordingId);
+        if (name === 'recording_request' && !a.open) return { ...request, ui: { status: 'skipped' } };
+        try {
+          await this.ui.send({ action: 'record', projectId: a.projectId, sessionId: store.ensureConversation(a.projectId), recordingId: request.id });
+          return { ...request, ui: { status: 'opened' } };
+        } catch (error) {
+          return { ...request, ui: { status: 'failed', message: error instanceof Error ? error.message : 'Cannot open the recording panel.' } };
+        }
+      }
+      case 'recording_list': return this.recordings.list(a.projectId, a.status);
+      case 'recording_finish': return this.recordings.finish(a.projectId, a.recordingId, a.expectedRevision, a.status, a.notes);
+      case 'recording_wait': {
+        const current = () => this.recordings.get(a.projectId, a.recordingId);
+        const ready = () => { const r = current(); return r.status !== 'pending' || (a.afterRevision !== undefined && r.revision > a.afterRevision); };
+        await this.waitUntil(ready, a.wait * 1000);
+        return { ...current(), timedOut: !ready() };
+      }
       case 'status': { const settings = await s.settings(); return { version: 1, ready: true, elevenLabsReady: settings.elevenLabsReady, musicProviders: settings.musicProviders, activeMusicId: settings.activeMusicId, voiceProviders: settings.voiceProviders, activeVoiceId: settings.activeVoiceId, providerKeys: settings.providerKeys }; }
       case 'guidance': { const settings = await s.settings(); return { version: 1, hash: createHash('sha256').update(JSON.stringify(guidanceDocuments)).digest('hex'), topics: Object.keys(guidanceDocuments), documents: selectGuidance(a.topics), providers: { effects: { kind: 'elevenlabs', model: 'latest', latestModel: (await s.listAudioModels({ kind: 'effect' })).latestModel, ready: settings.elevenLabsReady }, music: settings.musicProviders, activeMusicId: settings.activeMusicId, voiceProviders: settings.voiceProviders, activeVoiceId: settings.activeVoiceId, providerKeys: settings.providerKeys }, controls: { effects: z.toJSONSchema(generationSchema), music: z.toJSONSchema(musicToolSchema), voice: z.toJSONSchema(voiceToolSchema), midi: z.toJSONSchema(midiToolSchema) } }; }
       case 'workspace_selection': {
@@ -178,7 +226,7 @@ export class Operations {
         return { selection: this.ui.selection(a.projectId), changed: changed() };
       }
       case 'projects_list': return store.projects();
-      case 'project_delete': s.deleteWorkspace(a.projectId); return { deleted: true };
+      case 'project_delete': this.recordings.checkIdle(); s.deleteWorkspace(a.projectId); return { deleted: true };
       case 'session_delete': s.deleteWorkspace(a.projectId, a.sessionId); return { deleted: true };
       case 'project_get': return store.project(a.projectId);
       case 'project_create': return store.createProject(a.name);

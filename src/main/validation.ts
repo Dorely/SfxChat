@@ -148,7 +148,15 @@ export const voiceModelListSchema = z.object({ providerId: audioProviderSchema, 
 export const patchSchema = z.object({ name: z.string().trim().min(1).optional(), description: z.string().optional(), tags: z.array(z.string().trim().min(1)).optional(), collections: z.array(z.string().trim().min(1)).optional(), review: z.enum(['unreviewed','accepted','rejected']).optional(), feedback: z.string().optional(), loopPoint: z.object({ startSeconds: z.number().finite().min(0), endSeconds: z.number().finite().positive().nullable().optional() }).strict().nullable().optional().describe('Where the sound repeats when looped, in seconds; null clears it. Omit endSeconds to loop to the file end; audio before startSeconds plays once as an intro. Review and library playback and WAV export (smpl chunk) use it. Does not change the original bytes.') }).strict();
 export const projectNameSchema = z.string().trim().min(1).max(60);
 export const titleSchema = z.string().trim().min(1).max(70);
+import { recordingFormat, recordingFinish } from '../shared/acquisition';
 export const commandSchemas = {
+  chooseMedia: z.tuple([]),
+  reserveInput: z.tuple([idSchema, idSchema]),
+  beginTake: z.tuple([recordingFormat]),
+  appendTake: z.tuple([idSchema, z.number().int().nonnegative(), z.string().min(4).max(1024 * 1024).regex(/^[A-Za-z0-9+/]+={0,2}$/)]),
+  previewTake: z.tuple([idSchema, z.number().min(0).max(7200)]),
+  keepTake: z.tuple([recordingFinish]),
+  discardTake: z.tuple([]),
   operation: z.tuple([z.string().min(1).max(80), z.unknown()]),
   installIntegration: z.tuple([installationSchema]), chooseDirectory: z.tuple([]), uiReady: z.tuple([]),
   uiAcknowledge: z.tuple([idSchema, z.string().max(2000).optional()]),

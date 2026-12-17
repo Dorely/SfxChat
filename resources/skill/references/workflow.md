@@ -65,16 +65,16 @@ Export exact originals, PCM WAV, or Ogg Vorbis through the workbench to absolute
 destinations; missing parent folders are created. export_asset refuses an existing
 file unless overwrite:true, which replaces the file and its .json manifest together
 (never a directory); overwrite only what the user asked to replace. A cue pack needs
-a new directory. import_audio takes WAV, MP3, Ogg Vorbis and MIDI; give an entry as
+a new directory. import_audio takes audio, video soundtracks and MIDI from local files. Give an entry as
 { path, name, tags } to name it on import, otherwise the file's title tag or filename
 is used. Manifests of loop
 renders and assets with a loopPoint add `loop`: the loop frames, intro seconds,
 and Godot import guidance (WAV carries the points; Ogg needs Loop Offset set in
 Godot). Selected-cue packs retain unresolved cues, notes, prompts, hashes,
 conversion details, and lineage in their manifest. Preview gain is not applied.
-`inspect_asset` returns `filePath`, the stored original; read it for outside tools but never
+`inspect_asset` returns `filePath`, the stored playable audio file. Read it for outside tools but never
 modify, move or delete it, and use export_asset for copies.
-Conversion shares the 64 MiB source/decoded-sample bounds of editing. Vorbis quality is
+Whole-file conversion is limited to 64 MiB encoded and 192 MiB decoded. See workshop.md for the original container. Vorbis quality is
 `oggQuality` 0–10 (oggenc -q scale, default 5; pass e.g. 6 when the game uses it). It
 currently supports mono/stereo at 8–192 kHz; use original/WAV for additional
 channels. A partial export is explicitly incomplete and must not be integrated as a

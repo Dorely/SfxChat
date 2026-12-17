@@ -23,7 +23,8 @@ export function assetLoopRegion(asset: Asset): LoopRegion | null {
   return { startSeconds: loop.loopStartFrame / asset.edit.sampleRate, ...(loop.loopEndFrame !== undefined ? { endSeconds: loop.loopEndFrame / asset.edit.sampleRate } : {}) };
 }
 
-interface Current { request: AuditionRequest; buffer: AudioBuffer | null; offset: number; startedAt: number | null }
+interface Streaming { audio: HTMLAudioElement; source: MediaElementAudioSourceNode; gain: GainNode }
+interface Current { stream?: Streaming; request: AuditionRequest; buffer: AudioBuffer | null; offset: number; startedAt: number | null }
 
 /** One exclusive WebAudio owner for every card and preview; preview gain never alters originals. */
 export class AuditionPlayer {
@@ -46,7 +47,7 @@ export class AuditionPlayer {
   private frame: number | null = null;
   private state(status: AuditionState['status'], extra: Partial<AuditionState> = {}): AuditionState {
     const current = this.current;
-    return { status, ...(current ? { key: current.request.key, assetId: current.request.assetId, reviewId: current.request.reviewId, position: this.position(), duration: current.buffer?.duration ?? 0 } : {}), ...extra, updatedAt: new Date().toISOString() };
+    return { status, ...(current ? { key: current.request.key, assetId: current.request.assetId, reviewId: current.request.reviewId, position: this.position(), duration: current.buffer?.duration ?? (current.stream?.audio.duration || 0) } : {}), ...extra, updatedAt: new Date().toISOString() };
   }
   private report(state: AuditionState) {
     this.publish(state);
@@ -54,7 +55,7 @@ export class AuditionPlayer {
     if (this.sessionId) void window.sfx.playbackReport(this.sessionId, status).catch(() => {});
   }
   private region(current: Current) {
-    const duration = current.buffer?.duration ?? 0, region = current.request.region;
+    const duration = current.buffer?.duration ?? (current.stream?.audio.duration || 0), region = current.request.region;
     const start = Math.max(0, Math.min(region?.startSeconds ?? 0, duration));
     const end = Math.max(start, Math.min(region?.endSeconds ?? duration, duration));
     return end - start > 0.001 ? { start, end } : { start: 0, end: duration };
@@ -62,6 +63,7 @@ export class AuditionPlayer {
   /** The playhead: linear until the loop end, then wrapping within the loop region. */
   private position() {
     const current = this.current;
+    if (current?.stream) return current.stream.audio.currentTime;
     if (!current?.buffer) return current?.offset ?? 0;
     const elapsed = current.startedAt === null || !this.context ? current.offset : current.offset + Math.max(0, this.context.currentTime - current.startedAt);
     if (!current.request.loop) return Math.min(elapsed, current.buffer.duration);
@@ -80,6 +82,44 @@ export class AuditionPlayer {
     const { start, end } = this.region(current);
     node.loop = current.request.loop; node.loopStart = start; node.loopEnd = end;
   }
+  private startStream(url: string, context: AudioContext) {
+    const current = this.current!, audio = new Audio();
+    audio.crossOrigin = 'anonymous';
+    const source = context.createMediaElementSource(audio), gain = context.createGain();
+    source.connect(gain).connect(context.destination);
+    gain.gain.value = Math.pow(10, current.request.gainDb / 20);
+    current.stream = { audio, source, gain };
+    const check = () => {
+      if (this.current !== current || audio.paused) return;
+      const region = this.region(current);
+      if (current.request.endAt !== undefined && audio.currentTime >= current.request.endAt) this.stop();
+      else if (current.request.loop && region.end > 0 && audio.currentTime >= region.end) audio.currentTime = region.start;
+      else this.publish(this.state('playing'));
+    };
+    audio.ontimeupdate = check;
+    audio.onplaying = () => {
+      if (this.current !== current) return;
+      current.startedAt = context.currentTime;
+      this.report(this.state('playing'));
+    };
+    audio.onended = () => {
+      if (this.current !== current) return;
+      if (current.request.loop && current.request.endAt === undefined) {
+        audio.currentTime = this.region(current).start;
+        this.resumeStream(current);
+      } else this.stop();
+    };
+    audio.onerror = () => this.streamError(current);
+    audio.src = url;
+    audio.currentTime = current.offset;
+    return audio.play();
+  }
+  private streamError(current: Current) {
+    if (this.current !== current) return;
+    const state = this.state('error', { error: 'Streaming playback failed. Try a shorter selection.' });
+    this.stop(); this.report(state);
+  }
+  private resumeStream(current: Current) { void current.stream!.audio.play().catch(() => this.streamError(current)); }
   private start(offset: number) {
     const current = this.current!, buffer = current.buffer!, context = this.context!, epoch = this.epoch;
     this.clearSource();
@@ -105,12 +145,23 @@ export class AuditionPlayer {
   /** Stop and forget the position; the next play starts from the beginning. */
   stop() {
     this.epoch++; this.loading?.abort(); this.loading = null;
+    const stream = this.current?.stream;
+    if (stream) {
+      const { audio, source, gain } = stream;
+      audio.onplaying = audio.onended = audio.onerror = audio.ontimeupdate = null;
+      audio.pause(); audio.removeAttribute('src'); audio.load();
+      source.disconnect(); gain.disconnect();
+    }
     this.clearSource(); this.current = null; this.report({ status: 'stopped', updatedAt: new Date().toISOString() });
   }
   /** Pause, keeping the position for resume. */
   pause() {
     const current = this.current;
     if (!current) return;
+    if (current.stream) {
+      current.stream.audio.pause(); current.startedAt = null; current.offset = this.position();
+      this.report(this.state('paused')); return;
+    }
     if (!current.buffer) { this.stop(); return; }
     if (current.startedAt === null) return;
     current.offset = this.position(); this.epoch++; this.clearSource(); current.startedAt = null;
@@ -118,13 +169,14 @@ export class AuditionPlayer {
   }
   resume() {
     const current = this.current;
+    if (current?.stream) { this.resumeStream(current); return; }
     if (current?.buffer && current.startedAt === null) this.start(current.offset);
   }
   /** Play/pause for one control: pauses while playing, resumes while paused, otherwise plays from the start. */
   toggle(request: AuditionRequest) {
     const current = this.current;
     if (current?.request.key === request.key) {
-      if (!current.buffer) { this.stop(); return Promise.resolve(); }
+      if (!current.buffer && !current.stream) { this.stop(); return Promise.resolve(); }
       if (current.startedAt === null) { this.resume(); return Promise.resolve(); }
       this.pause(); return Promise.resolve();
     }
@@ -134,6 +186,10 @@ export class AuditionPlayer {
   seek(key: string, position: number) {
     const current = this.current;
     if (!current || current.request.key !== key || !Number.isFinite(position)) return;
+    if (current.stream) {
+      current.stream.audio.currentTime = Math.max(0, position);
+      this.publish(this.state(current.stream.audio.paused ? 'paused' : 'playing')); return;
+    }
     if (!current.buffer) { current.offset = Math.max(0, position); return; }
     const offset = Math.max(0, Math.min(position, current.buffer.duration - 0.001));
     if (current.startedAt === null) { current.offset = offset; this.publish(this.state('paused')); return; }
@@ -153,6 +209,7 @@ export class AuditionPlayer {
     const current = this.current;
     if (!current || current.request.key !== key || !Number.isFinite(gainDb)) return;
     current.request = { ...current.request, gainDb };
+    if (current.stream) current.stream.gain.gain.value = Math.pow(10, gainDb / 20);
     if (this.source) this.source.gain.gain.value = Math.pow(10, gainDb / 20);
   }
   /** Start from offset (or resume when this key is already paused at the same request). */
@@ -173,6 +230,11 @@ export class AuditionPlayer {
       if (!buffer) {
         const response = await fetch(url, { signal: loading.signal });
         if (!response.ok) throw new Error('The selected audio is unavailable.');
+        if (Number(response.headers.get('content-length')) > 32 * 1024 ** 2) {
+          await response.body?.cancel();
+          if (this.epoch === epoch) await this.startStream(url, context);
+          return;
+        }
         const bytes = await response.arrayBuffer();
         if (this.epoch !== epoch) return;
         buffer = await context.decodeAudioData(bytes);

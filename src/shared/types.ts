@@ -12,6 +12,7 @@ export interface Conversation {
   titleSource?: TitleSource;
 }
 export interface Asset {
+  acquisition?: import('./acquisition').Acquisition;
   id: string; projectId: string; name: string; description: string; tags: string[]; collections: string[];
   review: Review; feedback: string; source: 'generated' | 'imported' | 'edited' | 'authored'; kind: AssetKind;
   format: 'mp3' | 'wav' | 'ogg' | 'mid'; hash: string; bytes: number; duration: number | null;
@@ -29,7 +30,7 @@ export interface Asset {
   arrangementRender?: { record: import('./arrangement').ArrangementRecord; input: import('./arrangement-operations').RenderInput; sourceHashes: Record<string, string>; seed: number; stem?: string; diagnostics: unknown };
 }
 /** One file for import_audio: its absolute path and optional library metadata. */
-export interface ImportEntry { path: string; name?: string; tags?: string[]; description?: string }
+export type ImportEntry = import('zod').infer<typeof import('./acquisition').fileImportSchema>;
 /**
  * A loop region in seconds on an existing file: read at import from a WAV smpl chunk or
  * Ogg LOOPSTART/LOOPLENGTH tags ('file'), or set with update_asset ('user'). A null end
@@ -239,12 +240,19 @@ export interface SettingsStatus { elevenLabsReady: boolean; geminiReady: boolean
 export interface Snapshot { projects: Project[]; activeProjectId: string; conversations: Conversation[]; assets: Asset[]; jobs: Job[]; playground: Record<string, string[]>; settings: SettingsStatus; reviews: ReviewBoard[] }
 export interface AssetPatch { name?: string; description?: string; tags?: string[]; collections?: string[]; review?: Review; feedback?: string; loopPoint?: { startSeconds: number; endSeconds?: number | null } | null }
 /** A validated patch as stored; a loop point gains its source. */
-export type AssetUpdate = Omit<AssetPatch, 'loopPoint'> & { loopPoint?: AssetLoopPoint | null }
+export type AssetUpdate = Omit<AssetPatch, 'loopPoint'> & { loopPoint?: AssetLoopPoint | null; acquisition?: Asset['acquisition'] }
 export interface SfxApi {
   readonly hostMode: 'desktop' | 'browser';
   mediaUrl(path: string): string;
   operation(name: string, args: unknown): Promise<OperationResponse>;
   installIntegration(input: InstallationInput): Promise<OperationResponse>;
+  chooseMedia(): Promise<string[]>;
+  reserveInput(projectId: string, recordingId: string): Promise<void>;
+  beginTake(format: import('./acquisition').CaptureFormat): Promise<string>;
+  appendTake(id: string, part: number, bytes: string): Promise<number>;
+  previewTake(id: string, start: number): Promise<Uint8Array>;
+  keepTake(input: import('./acquisition').FinishInput): Promise<Asset>;
+  discardTake(): Promise<void>;
   chooseDirectory(): Promise<string | null>;
   uiReady(): Promise<void>;
   uiAcknowledge(id: string, error?: string): Promise<void>;

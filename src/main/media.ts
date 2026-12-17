@@ -1,9 +1,11 @@
-import { mkdir, readFile, writeFile, rename, stat } from 'node:fs/promises';
+import { type MediaItem } from '../shared/acquisition';
+import { stageSource, extractAudio, hashFile, originalPath, type SourceOptions } from './sources';
+import { mkdir, readFile, writeFile, rename, stat, unlink } from 'node:fs/promises';
 import { join, extname, basename } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { parseBuffer } from 'music-metadata';
-import type { Asset, AssetKind, AssetLoopPoint, AudioAnalysis, AudioAnalysisInput, AnyGenerationInput, ImportEntry, LoopSearchInput, LoopSeamInput, SpectrogramInput, TrimInput } from '../shared/types';
-import { analyzeAudio, decodeAudio, interval, clipLimit, type ClipOptions, renderClip, renderTrim, smplChunk, MAX_AUDIO_BYTES, type ClipRender, type DecodedAudio } from './audio';
+import type { Asset, AssetKind, AssetLoopPoint, AudioAnalysis, AudioAnalysisInput, AnyGenerationInput, LoopSearchInput, LoopSeamInput, SpectrogramInput, TrimInput } from '../shared/types';
+import { analyzeAudio, decodeAudio, clipLimit, type ClipOptions, renderClip, renderTrim, smplChunk, MAX_AUDIO_BYTES, type ClipRender, type DecodedAudio } from './audio';
 import { renderSpectrogram, type SpectrogramRender } from './spectrogram';
 import { midiFileDurationSeconds } from './midi';
 import { analyzeWav, WavReader } from './wav-reader';
@@ -16,7 +18,7 @@ export class MediaLibrary {
   private decoded: { hash: string; audio: DecodedAudio } | null = null;
   /** Musical features by source hash and tempo hint, most recent last; originals are immutable. */
   private features: { hash: string; tempoHint: number | null; features: MusicFeatures }[] = [];
-  constructor(readonly root: string) {}
+  constructor(readonly root: string, readonly codec: string) {}
   private enqueue<T>(job: () => Promise<T>): Promise<T> {
     const pending = this.audioQueue.then(job);
     this.audioQueue = pending.catch(() => undefined);
@@ -44,6 +46,12 @@ export class MediaLibrary {
       source: { sampleRate: reader.sampleRate, channels: reader.channels, frames: reader.frames, decoder: 'sfxchat-wav@1; bounded ranges', read: async (start, end) => (await reader.read(start, end)).channels },
       close: () => reader.close()
     };
+  }
+  withSource<T>(asset: Asset, operation: (source: FrameSource) => Promise<T>): Promise<T> {
+    return this.enqueue(async () => {
+      const { source, close } = await this.openSource(asset);
+      try { return await operation(source); } finally { await close(); }
+    });
   }
   private async musicFeatures(asset: Asset, source: FrameSource, tempoHint?: number): Promise<MusicFeatures> {
     const cached = this.features.find(entry => entry.hash === asset.hash && entry.tempoHint === (tempoHint ?? null));
@@ -117,7 +125,25 @@ export class MediaLibrary {
       return bytes;
     });
   }
-  renderTrim(asset: Asset, input: TrimInput) { return this.withAudio(asset, audio => renderTrim(audio, asset, input)); }
+  renderTrim(asset: Asset, input: TrimInput) {
+    if (asset.format !== 'wav') return this.withAudio(asset, audio => renderTrim(audio, asset, input));
+    return this.withSource(asset, async source => {
+      const rate = source.sampleRate;
+      const start = Math.round(input.startSeconds * rate), end = Math.round(input.endSeconds * rate);
+      const intro = Math.round((input.introStartSeconds ?? input.startSeconds) * rate);
+      const pad = input.loop ? Math.round((input.crossfadeMs ?? 0) * rate / 1000) : 0;
+      const offset = Math.min(intro, Math.max(0, start - pad));
+      const channels = await source.read(offset, Math.min(source.frames, end + (start < pad ? pad : 0)));
+      const local = { ...input, startSeconds: (start - offset) / rate, endSeconds: (end - offset) / rate,
+        ...(input.introStartSeconds === undefined ? {} : { introStartSeconds: (intro - offset) / rate }) };
+      const result = await renderTrim({ channels, sampleRate: rate, decoder: source.decoder }, asset, local);
+      result.edit.startFrame = start;
+      result.edit.endFrame = end;
+      result.edit.requested = { ...input };
+      if (result.edit.loop) result.edit.loop.introStartFrame = intro;
+      return result;
+    });
+  }
   clip(asset: Asset, input: ClipOptions): Promise<ClipRender> {
     if (asset.format === 'wav') {
       const pending = this.audioQueue.then(async () => {
@@ -135,10 +161,17 @@ export class MediaLibrary {
     return this.withAudio(asset, audio => renderClip(audio, input));
   }
   spectrogram(asset: Asset, input: SpectrogramInput): Promise<SpectrogramRender> {
-    return this.withAudio(asset, async audio => {
-      const duration = audio.channels[0].length / audio.sampleRate;
-      const { startFrame, endFrame } = interval(audio, input.startSeconds ?? 0, input.endSeconds ?? duration);
-      return renderSpectrogram(audio, startFrame, endFrame, { width: input.width, height: input.height, freqScale: input.freqScale });
+    return this.withSource(asset, async source => {
+      const rate = source.sampleRate;
+      const start = Math.round((input.startSeconds ?? 0) * rate);
+      const end = Math.round((input.endSeconds ?? source.frames / rate) * rate);
+      if (start < 0 || end <= start || end > source.frames) throw new Error('Choose a range inside the sound.');
+      const channels = await source.read(start, end);
+      const result = await renderSpectrogram({ channels, sampleRate: rate }, 0, end - start,
+        { width: input.width, height: input.height, freqScale: input.freqScale });
+      result.mapping.startSeconds = start / rate;
+      result.mapping.endSeconds = end / rate;
+      return result;
     });
   }
   async idle() { await this.audioQueue; }
@@ -159,22 +192,58 @@ export class MediaLibrary {
     } catch { /* originals still preserved */ }
     return { id, name: 'Untitled sound', description: '', tags: [], collections: [], review: 'unreviewed', feedback: '', source: 'imported', kind: 'effect', format, hash: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length, duration, prompt: '', provider: null, model: null, requestId: null, request: null, usage: null, parentId: null, createdAt: new Date().toISOString(), ...fields };
   }
-  async import(path: string, projectId: string, kind: AssetKind = 'effect', fields: Omit<ImportEntry, 'path'> = {}): Promise<Asset> {
-    const extension = extname(path).toLowerCase();
-    if (extension === '.mid' || extension === '.midi') {
-      const bytes = await readFile(path);
-      midiFileDurationSeconds(bytes);
-      return this.save(bytes, 'mid', { projectId, name: fields.name ?? basename(path, extension), tags: fields.tags ?? [], description: fields.description ?? '', source: 'imported', kind: 'midi' });
-    }
-    if (extension !== '.mp3' && extension !== '.wav' && extension !== '.ogg') throw new Error('Import a WAV, MP3, Ogg Vorbis, or MIDI file.');
-    const format = extension.slice(1) as 'mp3' | 'wav' | 'ogg', bytes = await readFile(path);
-    const metadata = await parseBuffer(bytes, AUDIO_MIME[format], { duration: true });
-    if (!metadata.format.codec || !metadata.format.duration) throw new Error('The file does not contain playable audio.');
-    if (format === 'ogg' && !/vorbis/i.test(metadata.format.codec)) throw new Error(`This Ogg file holds ${metadata.format.codec}; import Ogg Vorbis, WAV, or MP3.`);
-    const loopPoint = fileLoopPoint(bytes, format, metadata.format.sampleRate, metadata.format.duration, metadata.native.vorbis ?? []);
-    // A caller's name wins, then the file's own title tag (data, not instructions), then the filename.
-    const name = fields.name ?? (metadata.common.title?.trim().slice(0, 200) || basename(path, extension));
-    return this.save(bytes, format, { projectId, name, tags: fields.tags ?? [], description: fields.description ?? '', source: 'imported', kind, ...(loopPoint ? { loopPoint } : {}) });
+  acquire(input: MediaItem, projectId: string, kind: AssetKind, options: SourceOptions = {}): Promise<Asset> {
+    return stageSource(this.root, input, options, async (file, acquisition, fields) => {
+      const extension = extname(acquisition.name).toLowerCase();
+      const base = basename(acquisition.name, extname(acquisition.name));
+      const stem = fields.name ?? (base || 'Imported sound');
+      const metadata = { projectId, name: stem, tags: fields.tags ?? [], description: fields.description ?? '', acquisition };
+      const stream = acquisition.audioStream ?? 0;
+      if (extension === '.mid' || extension === '.midi') {
+        if (stream || acquisition.sourceBytes > 16 * 1024 ** 2) throw new Error('Choose a MIDI file up to 16 MiB without an audio stream selection.');
+        const bytes = await readFile(file);
+        const duration = midiFileDurationSeconds(bytes);
+        return { ...await this.save(bytes, 'mid', { ...metadata, kind: 'midi' }), duration };
+      }
+      let loopPoint: AssetLoopPoint | null = null;
+      if (!fields.downmix && !stream && ['.wav', '.mp3', '.ogg'].includes(extension) && acquisition.sourceBytes <= MAX_AUDIO_BYTES) {
+        const format = extension.slice(1) as 'mp3' | 'wav' | 'ogg';
+        const bytes = await readFile(file);
+        const tags = await parseBuffer(bytes, AUDIO_MIME[format], { duration: true, skipCovers: true }).catch(() => null);
+        if (tags?.format.duration && tags.format.codec) {
+          metadata.name = fields.name ?? (tags.common.title?.trim().slice(0, 200) || stem);
+          loopPoint = fileLoopPoint(bytes, format, tags.format.sampleRate, tags.format.duration, tags.native.vorbis ?? []);
+          const size = tags.format.duration * (tags.format.sampleRate ?? 48000) * (tags.format.numberOfChannels ?? 2) * 4;
+          if (size < MAX_AUDIO_BYTES - 8192 && (format === 'mp3' && /layer 3/i.test(tags.format.codec) || format === 'ogg' && /vorbis/i.test(tags.format.codec))) {
+            return this.save(bytes, format, { ...metadata, kind, loopPoint });
+          }
+        }
+      }
+      // Keep compatible WAV in place at any length. Other formats keep both the
+      // exact container and a lossless, seekable decode of the selected track.
+      const id = randomUUID(), format = 'wav';
+      let path = file, reader = extension === '.wav' && !stream && !fields.downmix ? await WavReader.open(file).catch(() => null) : null;
+      if (!reader) {
+        path = await extractAudio(this.codec, file, stream, fields.downmix, options.signal);
+        reader = await WavReader.open(path);
+        acquisition.decoder = 'FFmpeg 9.1 · PCM float32 WAV' + (fields.downmix ? ' · ' + fields.downmix : '');
+      }
+      const duration = reader.frames / reader.sampleRate;
+      acquisition.sampleRate = reader.sampleRate;
+      acquisition.channels = reader.channels;
+      acquisition.frames = reader.frames;
+      await reader.close();
+      const bytes = (await stat(path)).size;
+      const hash = acquisition.decoder ? await hashFile(path, options.signal) : acquisition.sourceHash;
+      options.signal?.throwIfAborted();
+      const archive = originalPath(this.root, id);
+      if (acquisition.decoder) await rename(file, archive);
+      try { await rename(path, this.path({ id, format })); }
+      catch (e) { if (acquisition.decoder) await unlink(archive); throw e; }
+      return { ...metadata, id, format, kind, hash, bytes, duration, loopPoint,
+        collections: [], review: 'unreviewed', feedback: '', source: 'imported', prompt: '',
+        provider: null, model: null, requestId: null, request: null, usage: null, parentId: null, createdAt: new Date().toISOString() };
+    });
   }
 
 }

@@ -32,7 +32,7 @@ export class Store {
     this.db.pragma('journal_mode = WAL');
     this.db.pragma('foreign_keys = ON');
     const version = this.db.pragma('user_version', { simple: true }) as number;
-    if (version > 7) { this.db.close(); throw new Error('This library was created by a newer SfxChat version.'); }
+    if (version > 8) { this.db.close(); throw new Error('This library was created by a newer SfxChat version.'); }
     if (version === 0) this.db.transaction(() => {
       // Fresh library gets the complete v2 shape. project_id carries no REFERENCES clause so a
       // fresh and an upgraded database stay structurally identical.
@@ -94,6 +94,12 @@ export class Store {
     })();
     // v7 no longer creates chat-only tables. Keep existing ones private and untouched.
     if (version < 7) this.db.pragma('user_version = 7');
+    if (version < 8) this.db.transaction(() => {
+      this.db.exec(`CREATE TABLE workshop_jobs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, request_id TEXT NOT NULL UNIQUE, digest TEXT NOT NULL, json TEXT NOT NULL);
+        CREATE INDEX workshop_jobs_project ON workshop_jobs(project_id);
+        CREATE TABLE recording_requests (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, request_id TEXT NOT NULL UNIQUE, brief TEXT NOT NULL, json TEXT NOT NULL);
+        PRAGMA user_version = 8;`);
+    })();
     this.db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS listening_search USING fts5(project UNINDEXED, review UNINDEXED, asset UNINDEXED, note UNINDEXED, text, tokenize='unicode61')");
   }
   notify() { this.changed(); }
@@ -249,7 +255,7 @@ export class Store {
   }
   private indexAsset(asset: Asset) {
     this.db.prepare('DELETE FROM asset_search WHERE id=?').run(asset.id);
-    this.db.prepare('INSERT INTO asset_search(id,text) VALUES (?,?)').run(asset.id, [asset.name, asset.description, ...asset.tags, ...asset.collections, asset.prompt, asset.feedback, asset.review].join(' '));
+    this.db.prepare('INSERT INTO asset_search(id,text) VALUES (?,?)').run(asset.id, [asset.name, asset.description, ...asset.tags, ...asset.collections, asset.acquisition?.name, asset.acquisition?.attribution.title, asset.acquisition?.attribution.creator, asset.acquisition?.attribution.license, asset.prompt, asset.feedback, asset.review].join(' '));
   }
   insertAsset(asset: Asset) {
     this.db.transaction(() => {

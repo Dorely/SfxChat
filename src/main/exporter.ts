@@ -1,4 +1,5 @@
-import { access, mkdir, readFile, rename, stat, writeFile, unlink } from 'node:fs/promises';
+import { hashFile, verifiedCopy } from './sources';
+import { access, mkdir, rename, stat, writeFile, unlink } from 'node:fs/promises';
 import { isAbsolute, join, basename, dirname } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -38,12 +39,10 @@ export class Exporter {
   constructor(private media: MediaLibrary, private store: Store, private encoder: string) {}
   private async render(asset: Asset, format: Format, oggQuality = 5) {
     if (format === 'original') {
-      const bytes = await readFile(this.media.path(asset));
-      if (hash(bytes) !== asset.hash) throw new WorkbenchError('INTEGRITY_ERROR', 'Original file integrity check failed.');
       // Version 2 loop renders carry their smpl chunk; version 1 renders predate it. An imported
       // file's own loop is embedded until the user moves the loop point.
       const smpl = asset.format === 'wav' && (asset.loopPoint ? asset.loopPoint.source === 'file' : asset.edit?.version === 2);
-      return { bytes, format: asset.format, conversion: null, smpl, decoded: undefined };
+      return { bytes: null, path: this.media.path(asset), hash: asset.hash, format: asset.format, conversion: null, smpl, decoded: undefined };
     }
     const wav = await this.media.pcmWav(asset, format === 'wav');
     const bytes = format === 'wav' ? wav : await new Promise<Buffer>((resolve, reject) => {
@@ -57,6 +56,10 @@ export class Exporter {
       child.stdin.on('error', () => {}); child.stdin.end(wav);
     });
     return { bytes, format, smpl: format === 'wav', conversion: { encoding: format === 'wav' ? 'pcm-s16le' : 'vorbis', quality: format === 'ogg' ? oggQuality : null, encoder: format === 'ogg' ? 'libvorbis-1.3.7/libogg-1.3.6' : 'SfxChat wav16 v1', sampleRate: wav.readUInt32LE(24), channels: wav.readUInt16LE(22), previewGainApplied: false }, decoded: { sampleRate: wav.readUInt32LE(24), frames: pcmFrames(wav) } };
+  }
+  private async write(path: string, rendered: Awaited<ReturnType<Exporter['render']>>) {
+    if (rendered.bytes === null) await verifiedCopy(rendered.path, path, rendered.hash);
+    else await writeFile(path, rendered.bytes, { flag: 'wx' });
   }
   private async absent(path: string, remedy: string) {
     if (!isAbsolute(path)) throw new WorkbenchError('INVALID_PATH', 'Export destination must be absolute.');
@@ -72,7 +75,7 @@ export class Exporter {
   private record(asset: Asset, path: string, rendered: Awaited<ReturnType<Exporter['render']>>) {
     const ancestors: Asset[] = []; let current = asset; const visited = new Set([asset.id]);
     while (current.parentId && !visited.has(current.parentId)) { current = this.store.asset(current.parentId, asset.projectId); visited.add(current.id); ancestors.push(current); }
-    return { path, hash: hash(rendered.bytes), bytes: rendered.bytes.length, format: rendered.format, conversion: rendered.conversion, ...loopRecord(asset, rendered.smpl, rendered.decoded), source: asset, ancestors };
+    return { path, hash: rendered.bytes ? hash(rendered.bytes) : asset.hash, bytes: rendered.bytes?.length ?? asset.bytes, format: rendered.format, conversion: rendered.conversion, ...loopRecord(asset, rendered.smpl, rendered.decoded), source: asset, ancestors };
   }
   async asset(asset: Asset, destination: string, format: Format, overwrite = false, oggQuality = 5) {
     const manifestPath = destination + '.json', check = (path: string) => overwrite ? this.replaceable(path) : this.absent(path, 'Pass overwrite:true to replace it and its .json manifest, or choose another path.');
@@ -83,12 +86,12 @@ export class Exporter {
     if (overwrite) {
       // Complete both temporary files first, then rename each over its target.
       const suffix = `.sfxchat-${randomBytes(4).toString('hex')}.tmp`, temps = [destination + suffix, manifestPath + suffix];
-      try { await writeFile(temps[0], rendered.bytes, { flag: 'wx' }); await writeFile(temps[1], manifest, { flag: 'wx' }); await rename(temps[0], destination); await rename(temps[1], manifestPath); }
+      try { await this.write(temps[0], rendered); await writeFile(temps[1], manifest, { flag: 'wx' }); await rename(temps[0], destination); await rename(temps[1], manifestPath); }
       catch (e) { await Promise.all(temps.map(path => unlink(path).catch(() => {}))); throw e; }
       return { ...record, manifestPath };
     }
     // Exclusive creates handle races after preflight. Only remove files we created ourselves.
-    await writeFile(destination, rendered.bytes, { flag: 'wx' });
+    await this.write(destination, rendered);
     try { await writeFile(manifestPath, manifest, { flag: 'wx' }); }
     catch (e) { await unlink(destination); throw e; }
     return { ...record, manifestPath };
@@ -97,7 +100,7 @@ export class Exporter {
     await this.absent(destination, 'A cue pack needs a new directory; choose another path.');
     const selected = board.cues.filter(c => c.decision === 'selected').map(cue => ({ cue, asset: this.store.asset(cue.selectedAssetId!, board.projectId) }));
     // Verify all sources and names before creating the output directory; render serially to keep memory bounded.
-    for (const { cue, asset } of selected) { if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(cue.key)) throw new WorkbenchError('INVALID_PATH', 'Cue key is a reserved Windows filename.'); const bytes = await readFile(this.media.path(asset)); if (hash(bytes) !== asset.hash) throw new WorkbenchError('INTEGRITY_ERROR', `Integrity check failed: ${asset.id}`); }
+    for (const { cue, asset } of selected) { if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(cue.key)) throw new WorkbenchError('INVALID_PATH', 'Cue key is a reserved Windows filename.'); if (await hashFile(this.media.path(asset)) !== asset.hash) throw new WorkbenchError('INTEGRITY_ERROR', `Integrity check failed: ${asset.id}`); }
     await mkdir(dirname(destination), { recursive: true });
     await mkdir(destination);
     const files: unknown[] = [];
@@ -106,7 +109,7 @@ export class Exporter {
         const filename = `${cue.key}.${format === 'original' ? asset.format : format}`;
         if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])\./i.test(filename)) throw new WorkbenchError('INVALID_PATH', 'Cue key is a reserved Windows filename.');
         const rendered = await this.render(asset, format, oggQuality);
-        await writeFile(join(destination, filename), rendered.bytes, { flag: 'wx' });
+        await this.write(join(destination, filename), rendered);
         files.push({ cueKey: cue.key, ...this.record(asset, basename(filename), rendered) });
       }
       const manifestPath = join(destination, 'manifest.json');

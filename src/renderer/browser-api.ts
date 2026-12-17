@@ -53,8 +53,9 @@ export function connectBrowserApi() {
   // Browser tools can fill path dialogs; files still import/export through the
   // same scoped operations, on the host filesystem, never an alternate library.
   api.chooseDirectory = () => hostPathDialog('Choose directory', 'Absolute directory path');
+  api.chooseMedia = async () => (await hostPathDialog('Import media', 'Absolute file paths, one per line', true) ?? '').split('\n').map(p => p.trim()).filter(Boolean);
   api.importAudio = async (sessionId, kind = 'effect') => {
-    const paths = await hostPathDialog('Import audio', 'Absolute WAV/MP3/Ogg/MIDI paths, one per line', true); if (!paths) return;
+    const paths = await hostPathDialog('Import audio', 'Absolute audio, video or MIDI paths, one per line', true); if (!paths) return;
     const snapshot: Snapshot = await api.snapshot();
     result(await api.operation('import_audio', { projectId: snapshot.activeProjectId, sessionId, kind, paths: paths.split('\n').map(p => p.trim()).filter(Boolean) }));
   };

@@ -43,6 +43,7 @@ export interface ServicePorts {
 export class WorkbenchService {
   private activeJob: { id: string; controller: AbortController } | null = null;
   private pumpPromise: Promise<void> | null = null;
+  private importSignal = new AbortController();
   private editPromises = new Set<Promise<unknown>>();
   private stopped = false;
   constructor(readonly store: Store, readonly media: MediaLibrary, private ports: ServicePorts, private changed: () => void, private diagnostics?: Pick<DiagnosticLog, 'record'>) {}
@@ -50,7 +51,7 @@ export class WorkbenchService {
   deleteWorkspace(projectId: string, sessionId?: string) {
     this.requireOpen();
     // In-flight edits can still publish records after asynchronous media work.
-    if (this.store.db.prepare("SELECT 1 FROM external_requests WHERE status='admitting' LIMIT 1").get() || this.store.db.prepare("SELECT 1 FROM arrangement_jobs WHERE json_extract(json,'$.status') IN ('queued','running') LIMIT 1").get() || this.editPromises.size || this.store.jobs().some(job => ['queued', 'running'].includes(job.status)))
+    if (this.store.db.prepare("SELECT 1 FROM workshop_jobs WHERE json_extract(json,'$.status') IN ('queued','running') LIMIT 1").get() || this.store.db.prepare("SELECT 1 FROM external_requests WHERE status='admitting' LIMIT 1").get() || this.store.db.prepare("SELECT 1 FROM arrangement_jobs WHERE json_extract(json,'$.status') IN ('queued','running') LIMIT 1").get() || this.editPromises.size || this.store.jobs().some(job => ['queued', 'running'].includes(job.status)))
       throw new Error('Wait for generation jobs and audio edits to finish before deleting.');
     if (sessionId) this.store.deleteConversation(sessionId); else this.store.deleteProject(projectId);
     this.store.ensureConversation(this.store.activeProjectId());
@@ -266,17 +267,26 @@ export class WorkbenchService {
     }
     this.store.updateAsset(id, update, projectId);
   }
-  async importFiles(conversationId: string, entries: (string | ImportEntry)[], kind: AssetKind = 'effect') {
-    this.requireOpen();
-    this.store.requireConversation(conversationId);
-    const projectId = this.store.conversation(conversationId).projectId;
-    const imported: Asset[] = [];
-    for (const entry of entries) {
-      const { path, ...fields } = typeof entry === 'string' ? { path: entry } : entry;
-      const asset = await this.media.import(path, projectId, kind, fields); this.requireOpen(); this.store.requireConversation(conversationId); this.store.insertAsset(asset); this.store.addToPlayground(conversationId, [asset.id]);
-      imported.push(asset);
-    }
-    return imported;
+  importFiles(conversationId: string, entries: (string | ImportEntry)[], kind: AssetKind = 'effect') {
+    const pending = (async () => {
+      this.requireOpen();
+      const projectId = this.store.conversation(conversationId).projectId;
+      const imported: Asset[] = [];
+      for (const entry of entries) {
+        this.requireOpen();
+        const source = typeof entry === 'string' ? { path: entry } : entry;
+        const asset = await this.media.acquire(source, projectId, kind, { signal: this.importSignal.signal });
+        this.store.db.transaction(() => {
+          this.store.insertAsset(asset);
+          this.store.addToPlayground(conversationId, [asset.id]);
+        })();
+        imported.push(asset);
+      }
+      return imported;
+    })();
+    this.editPromises.add(pending);
+    void pending.finally(() => this.editPromises.delete(pending)).catch(() => undefined);
+    return pending;
   }
   analyzeAudio(id: string, raw: AudioAnalysisInput, projectId: string) {
     this.requireOpen();
@@ -334,7 +344,7 @@ export class WorkbenchService {
   }
   async idle() { await this.pumpPromise; await Promise.allSettled([...this.editPromises]); await this.media.idle(); }
   async shutdown() {
-    this.stopped = true; this.activeJob?.controller.abort();
+    this.stopped = true; this.importSignal.abort(); this.activeJob?.controller.abort();
     await this.idle();
   }
 }

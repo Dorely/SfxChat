@@ -10,6 +10,13 @@ export function createApi({ call, onChanged, onUiCommand, mediaUrl, hostMode }: 
 }): SfxApi {
   const api: SfxApi = {
   hostMode, mediaUrl,
+  chooseMedia: () => call('chooseMedia'),
+  reserveInput: (projectId, recordingId) => call('reserveInput', projectId, recordingId),
+  beginTake: format => call('beginTake', format),
+  appendTake: (id, part, bytes) => call('appendTake', id, part, bytes),
+  previewTake: (id, start) => call('previewTake', id, start),
+  keepTake: input => call('keepTake', input),
+  discardTake: () => call('discardTake'),
   operation: (name, args) => call('operation', name, args),
   installIntegration: input => call('installIntegration', input), chooseDirectory: () => call('chooseDirectory'),
   uiReady: () => call('uiReady'), uiAcknowledge: (id, error) => call('uiAcknowledge', id, error),

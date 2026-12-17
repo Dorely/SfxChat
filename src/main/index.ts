@@ -1,10 +1,13 @@
+import { createReadStream } from 'node:fs';
+import { Readable } from 'node:stream';
+import { mediaExtensions } from '../shared/acquisition';
 import { Operations } from './operations';
 import { startBrowserHost } from './browser-host';
 import { Exporter } from './exporter';
 import { startBridge, operationError } from './bridge';
 import { RendererPort } from './ui-port';
 import { installIntegration } from '../shared/install';
-import { helperName, windows } from '../shared/platform';
+import { helperName, mediaHelperName, windows } from '../shared/platform';
 import { WorkbenchError } from '../shared/workbench';
 import { createHash, randomUUID } from 'node:crypto';
 import { app, BrowserWindow, dialog, ipcMain, protocol, safeStorage, shell } from 'electron';
@@ -54,18 +57,22 @@ function safeError(error: unknown) {
   const text = error instanceof Error ? error.message : 'Operation failed.';
   return redactText(text);
 }
-function bytesResponse(bytes: Buffer, contentType: string, request: Request): Response {
+function bytesResponse(source: Buffer | { path: string; length: number }, contentType: string, request: Request): Response {
   const headers: Record<string, string> = { 'content-type': contentType, 'accept-ranges': 'bytes', 'access-control-allow-origin': '*', 'cache-control': 'private, max-age=31536000, immutable' };
   const range = request.headers.get('range');
+  let start = 0, end = source.length - 1;
   if (range) {
     const match = /^bytes=(\d*)-(\d*)$/.exec(range);
     if (!match || (!match[1] && !match[2])) return new Response(null, { status: 416 });
-    const start = match[1] ? Number(match[1]) : Math.max(0, bytes.length - Number(match[2]));
-    const end = match[1] && match[2] ? Math.min(Number(match[2]), bytes.length - 1) : bytes.length - 1;
-    if (start > end || start >= bytes.length) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${bytes.length}` } });
-    return new Response(new Uint8Array(bytes.subarray(start, end + 1)), { status: 206, headers: { ...headers, 'content-range': `bytes ${start}-${end}/${bytes.length}`, 'content-length': String(end - start + 1) } });
+    start = match[1] ? Number(match[1]) : Math.max(0, source.length - Number(match[2]));
+    if (match[1] && match[2]) end = Math.min(Number(match[2]), end);
+    if (start > end || start >= source.length) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${source.length}` } });
+    headers['content-range'] = `bytes ${start}-${end}/${source.length}`;
   }
-  return new Response(new Uint8Array(bytes), { headers: { ...headers, 'content-length': String(bytes.length) } });
+  headers['content-length'] = String(end - start + 1);
+  const body = Buffer.isBuffer(source) ? new Uint8Array(source.subarray(start, end + 1))
+    : Readable.toWeb(createReadStream(source.path, { start, end, signal: request.signal })) as ReadableStream<Uint8Array>;
+  return new Response(body, { status: range ? 206 : 200, headers });
 }
 // Unpackaged launches (F5 debugging, `npm run dev`) share the library folder, and so the instance lock, with an
 // installed or CLI-started owner. Quitting silently there leaves the debugger attached to a vanished process, so
@@ -97,7 +104,8 @@ void acquireInstanceLock().then(acquired => {
     const root = app.getPath('userData'); await mkdir(root, { recursive: true });
     diagnostics.record('app.started', { version: app.getVersion(), packaged: app.isPackaged });
     const store = new Store(join(root, 'library.sqlite'), changed);
-    const media = new MediaLibrary(join(root, 'originals'));
+    const agentRoot = app.isPackaged ? join(process.resourcesPath, 'agent') : join(__dirname, '../agent');
+    const media = new MediaLibrary(join(root, 'originals'), join(agentRoot, mediaHelperName));
     const secrets = new SecureStore({ directory: join(root, 'secrets'), encrypt: value => safeStorage.encryptString(value), decrypt: value => safeStorage.decryptString(value), isAvailable: () => safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text') });
     let credentialError: string | null = null;
     const eleven = new ElevenLabsClient();
@@ -193,7 +201,6 @@ void acquireInstanceLock().then(acquired => {
     };
     service = new WorkbenchService(store, media, livePorts, changed, diagnostics);
     store.recover(); store.ensureConversation(store.activeProjectId());
-    const agentRoot = app.isPackaged ? join(process.resourcesPath, 'agent') : join(__dirname, '../agent');
     rendererPort = new RendererPort(() => window, store, browserMode ? { available: () => browserHost?.available() ?? false, send: command => browserHost?.send(command) } : undefined);
     const helper = join(agentRoot, helperName);
     setOggDecoder(helper);
@@ -207,6 +214,15 @@ void acquireInstanceLock().then(acquired => {
       return await loadSoundfont(bundledSoundfont);
     };
     operations = new Operations(service, rendererPort, exporter, () => loadSoundfont(store.setting('soundfont-path', '') || bundledSoundfont));
+    const recordings = operations.recordings;
+    await recordings.cleanAbandoned();
+    rendererPort.beforeNavigate = () => recordings.checkIdle();
+    let inputGrantUntil = 0;
+    const disconnected = () => {
+      inputGrantUntil = 0;
+      rendererPort?.unavailable();
+      void recordings.discard().catch(() => diagnostics.record('recording.cleanup_failed', {}));
+    };
     bridge = await startBridge(root, helper, operations);
     const context = (id: string) => ({ projectId: store.conversation(id).projectId, sessionId: id });
 
@@ -225,15 +241,25 @@ void acquireInstanceLock().then(acquired => {
             const bytes = await midiRenderer.renderClip(await readFile(media.path(asset)), await resolveSoundfont(), { seconds });
             return bytesResponse(bytes, 'audio/wav', request);
           }
-          const bytes = await readFile(media.path(asset));
-          return bytesResponse(bytes, AUDIO_MIME[asset.format], request);
+          return bytesResponse({ path: media.path(asset), length: asset.bytes }, AUDIO_MIME[asset.format], request);
         }
         return new Response(null, { status: 404 });
       } catch { return new Response(null, { status: 404 }); }
     };
     protocol.handle('sfx-media', serveMedia);
 
+    const chooseMedia = async () => {
+      const result = await dialog.showOpenDialog(window!, { title: 'Import media', filters: [{ name: 'Audio, video or MIDI', extensions: mediaExtensions }], properties: ['openFile', 'multiSelections'] });
+      return result.canceled ? [] : result.filePaths;
+    };
     const handlers: Record<string, (...args: any[]) => unknown> = {
+      chooseMedia,
+      reserveInput: (projectId, recordingId) => { recordings.reserve(projectId, recordingId); inputGrantUntil = Date.now() + 15_000; },
+      beginTake: format => { inputGrantUntil = 0; return recordings.begin(format); },
+      appendTake: (id, part, bytes) => recordings.append(id, part, bytes),
+      previewTake: (id, start) => recordings.preview(id, start),
+      keepTake: input => recordings.keep(input),
+      discardTake: () => { inputGrantUntil = 0; return recordings.discard(); },
       operation: async (name, args) => { try { return { ok: true, result: await operations!.call(name, args, 'user') }; } catch (e) { return operationError(e); } },
       installIntegration: async input => {
         try {
@@ -248,9 +274,9 @@ void acquireInstanceLock().then(acquired => {
       playbackReport: (id, state) => { store.requireConversation(id); rendererPort!.report(id, state); },
       snapshot: () => service!.snapshot(), createConversation: () => store.createConversation(),
       renameConversation: (id, title) => { store.renameConversation(id, title, 'user'); },
-      createProject: name => { const project = store.createProject(name); store.setActiveProject(project.id); store.ensureConversation(project.id); return project; },
+      createProject: name => { recordings.checkIdle(); const project = store.createProject(name); store.setActiveProject(project.id); store.ensureConversation(project.id); return project; },
       renameProject: (id, name) => store.renameProject(id, name),
-      setActiveProject: id => { store.setActiveProject(id); store.ensureConversation(id); },
+      setActiveProject: id => { recordings.checkIdle(); store.setActiveProject(id); store.ensureConversation(id); },
       openLogs: async () => { const directory = join(root, 'logs'); await mkdir(directory, { recursive: true }); const error = await shell.openPath(directory); if (error) throw new Error(error); },
       generate: (id, input) => operations!.call('generate_sounds', { ...context(id), requestId: randomUUID(), input }, 'user').then(requireAdmission), cancelJob: id => operations!.call('cancel_job', { ...context(store.job(id).conversationId), id }, 'user'),
       generateMusic: (id, input) => { const { kind: _kind, ...fields } = input; return operations!.call('generate_music', { ...context(id), requestId: randomUUID(), input: fields }, 'user').then(requireAdmission); },
@@ -281,8 +307,8 @@ void acquireInstanceLock().then(acquired => {
       setPlayground: (id, ids) => operations!.call('set_playground', { projectId: context(id).projectId, assetIds: ids }, 'user'),
       searchAssets: query => operations!.call('search_assets', { projectId: store.activeProjectId(), query }, 'user'),
       importAudio: async (id, kind) => {
-        const result = await dialog.showOpenDialog(window!, { title: 'Import audio', filters: [{ name: 'Audio or MIDI', extensions: ['wav', 'mp3', 'ogg', 'mid', 'midi'] }], properties: ['openFile', 'multiSelections'] });
-        if (!result.canceled) await operations!.call('import_audio', { ...context(id), paths: result.filePaths, kind: kind ?? 'effect' }, 'user');
+        const paths = await chooseMedia();
+        if (paths.length) await operations!.call('import_audio', { ...context(id), paths, kind: kind ?? 'effect' }, 'user');
       },
       exportAsset: async (id, format = 'original', oggQuality = 5) => {
         const asset = store.asset(id, store.activeProjectId());
@@ -310,7 +336,7 @@ void acquireInstanceLock().then(acquired => {
       return invoke(method, rawArgs);
     });
     if (browserMode) {
-      browserHost = await startBrowserHost({ directory: join(__dirname, '../renderer'), invoke, media: serveMedia, disconnected: () => rendererPort?.unavailable(), shutdown: () => app.quit() });
+      browserHost = await startBrowserHost({ directory: join(__dirname, '../renderer'), invoke, media: serveMedia, disconnected, shutdown: () => app.quit() });
       process.stdout.write(`SfxChat browser: ${browserHost.url}\n`);
       service.pump(); return;
     }
@@ -320,12 +346,20 @@ void acquireInstanceLock().then(acquired => {
     window.removeMenu();
     window.on('hide', () => rendererPort?.stopForVisibility());
     window.on('minimize', () => rendererPort?.stopForVisibility());
-    window.on('closed', () => rendererPort?.unavailable());
-    window.webContents.on('render-process-gone', () => rendererPort?.unavailable());
+    window.on('closed', disconnected);
+    window.webContents.on('render-process-gone', disconnected);
+    window.webContents.on('did-start-loading', disconnected);
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('render-process-gone', (_event, details) => diagnostics.record('renderer.stopped', { reason: details.reason, exitCode: details.exitCode }));
     window.webContents.on('will-navigate', event => event.preventDefault());
-    window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    window.webContents.session.setPermissionCheckHandler((contents, permission, _origin, details) =>
+      contents === window?.webContents && permission === 'media' && details.mediaType === 'audio' && recordings.busy && Date.now() < inputGrantUntil);
+    window.webContents.session.setPermissionRequestHandler((contents, permission, callback, details) => {
+      const allow = permission === 'media' && contents === window?.webContents && details.isMainFrame &&
+        'mediaTypes' in details && details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio' && recordings.busy && Date.now() < inputGrantUntil;
+      if (allow) inputGrantUntil = 0;
+      callback(allow);
+    });
     window.on('ready-to-show', () => window?.show());
     const devUrl = process.env.ELECTRON_RENDERER_URL;
     if (!app.isPackaged && devUrl) await window.loadURL(devUrl); else await window.loadFile(join(__dirname, '../renderer/index.html'));
