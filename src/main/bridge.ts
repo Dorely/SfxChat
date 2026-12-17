@@ -46,7 +46,7 @@ export async function startBridge(root: string, helper: string, operations: Oper
           if (closing) throw new WorkbenchError('CLOSING', 'SfxChat is closing.');
           // Authenticated: operations may wait for minutes (review waits).
           socket.setTimeout(0);
-          const result = message.operation === 'tools' ? operationCatalog() : await operations.call(message.operation, message.args ?? {});
+          const result = message.operation === 'tools' ? operationCatalog((message.args as { name?:unknown } | undefined)?.name) : await operations.call(message.operation, message.args ?? {});
           if (!socket.destroyed) socket.end(JSON.stringify({ ok: true, result }) + '\n');
         } catch (e) { if (!socket.destroyed) socket.end(JSON.stringify(operationError(e)) + '\n'); }
       })();

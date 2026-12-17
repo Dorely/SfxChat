@@ -19,7 +19,7 @@ editable local synthesis needs no provider, API key, or paid generation.
    `after` with its cursor and `wait` in seconds to wait for the next selection.
    Append `--media-out <new-file>` for WAV listening copies or PNG spectrograms.
    Use your host's audio input for listening and remove scratch files afterward.
-   For recording requests, media import and local production jobs, load
+   For recording, import, sampling, processing and local jobs, load
    `workshop.md`. The user controls the microphone.
 2. Load only relevant references, using `guidance` with `topics` (filename or stem).
    Omitting topics remains the complete response. For music read [composition](references/music-craft.md)

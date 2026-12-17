@@ -1,12 +1,17 @@
 # SfxChat file map
 
-The v0.5 desktop and local agent workbench ship for Windows and Linux. Platform and provider evidence
+The desktop and local agent workbench ship for Windows and Linux. Platform and provider evidence
 is recorded in [verification](docs/verification.md).
 
 ## Sound workshop
 
 | Path | Ownership |
 | --- | --- |
+| [src/shared/processing.ts](src/shared/processing.ts), [src/main/processing.ts](src/main/processing.ts) | Typed chains, starters, level comparisons and immutable batch outputs. |
+| [src/main/offline.ts](src/main/offline.ts), [offline-worker.ts](src/main/offline-worker.ts), [preview.ts](src/main/preview.ts) | Bounded material bank, cancellable offline worker and short listening copies. |
+| [src/main/process-sound.ts](src/main/process-sound.ts), [processing-utils.ts](src/main/processing-utils.ts), [edits.ts](src/main/edits.ts) | Chain execution, levels, curves, transport, channels and splicing. |
+| [src/main/spectral.ts](src/main/spectral.ts), [dynamics.ts](src/main/dynamics.ts), [color.ts](src/main/color.ts) | Phase vocoder, EQ, dynamics, distortion and modulation. |
+| [src/renderer/Process.tsx](src/renderer/Process.tsx), [ChainEditor.tsx](src/renderer/ChainEditor.tsx), [WorkshopEditor.tsx](src/renderer/WorkshopEditor.tsx) | Presets, ordered chains, source selection, schema fields and structured editing. |
 | [src/shared/documents.ts](src/shared/documents.ts), [src/main/documents.ts](src/main/documents.ts) | Project documents with immutable revisions, headings, archive and restore. |
 | [src/shared/discovery.ts](src/shared/discovery.ts), [src/main/discovery.ts](src/main/discovery.ts), [measure.ts](src/main/measure.ts) | Technical source maps, acoustic ranking and time-mapped audition reels. |
 | [src/shared/samples.ts](src/shared/samples.ts), [src/main/sampling.ts](src/main/sampling.ts) | Sample and pool operations, Studio instrument creation and consolidation. |

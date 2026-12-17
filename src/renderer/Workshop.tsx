@@ -3,13 +3,14 @@ import type { Asset, Snapshot } from '../shared/types';
 import type { Attribution, RecordingRequest } from '../shared/acquisition';
 import { isBusy, type WorkshopJob } from '../shared/workshop';
 import { workbench, message, split } from './workbench';
+import Process from './Process';
 import Samples from './Samples';
 import Pools from './Pools';
 import Recorder from './Recorder';
 import './workshop.css';
 
-type Page = 'Record' | 'Import' | 'Samples' | 'Pools' | 'Jobs';
-const pages: Page[] = ['Record', 'Import', 'Samples', 'Pools', 'Jobs'];
+type Page = 'Record' | 'Import' | 'Samples' | 'Pools' | 'Process' | 'Jobs';
+const pages: Page[] = ['Record', 'Import', 'Samples', 'Pools', 'Process', 'Jobs'];
 export interface WorkshopProps {
   snapshot: Snapshot;
   selected?: string;
@@ -160,6 +161,7 @@ export default function Workshop(props: WorkshopProps) {
     {page === 'Import' && <Import projectId={projectId} queued={queued} />}
     {page === 'Samples' && <Samples {...panel}/>}
     {page === 'Pools' && <Pools {...panel}/>}
+    <div hidden={page!=='Process'}><Process key={projectId} {...panel} active={page==='Process'}/></div>
     {page === 'Jobs' && <Jobs projectId={projectId} jobs={jobs} inspect={inspect} />}
   </section>;
 }

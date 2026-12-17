@@ -1,3 +1,22 @@
+# Processing v0.8.0 (2026-12-17)
+
+- Passed typecheck and production build on Windows and WSL. Ran Windows
+  CLI help. WSL CLI returned 32 processors, six starters and a single
+  process_asset schema. Rendered a two-source batch with a saved chain
+  referencing a v2 sidechain. Both peaks were within 0.001 dB of −4 dBFS.
+  The 86 ms output reported null integrated LUFS. A separate splice, warp
+  and loudness chain measured −17 LUFS. A freeze and limiter reached −6 dBFS.
+- A 440 Hz tone revealed periodic amplitude loss after an octave shift.
+  Corrected inverse FFT symmetry. Rebuilt and checked 879.98 Hz from zero
+  crossings over the sustained section, stable local peaks, 72,000 output
+  frames at 48 kHz and 1.5 s duration. Host listening compared the CC0
+  leaves before and after a −5 semitone, 1.4× stretch with transient shaping.
+  Cancelled a long pitch job through the CLI and observed cancelled status.
+- In the WSL browser host reopened the processed slice, saw the original
+  v1 and all four steps, bypassed distortion, prepared an A/B clip and
+  checked the v2 ducking reference. No automatic playback. Host stopped.
+  No native Windows app, installed-package or paid provider exercise.
+
 # Sampling v0.7.0 (2026-12-17)
 
 - Windows and WSL passed typecheck and production builds. Ran both CLI

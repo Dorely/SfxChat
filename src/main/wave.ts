@@ -1,4 +1,4 @@
-import { renderClip, type DecodedAudio } from './audio';
+import type { DecodedAudio } from './audio';
 import type { FrameSource } from './dsp';
 import type { RangeInput } from '../shared/discovery';
 
@@ -74,13 +74,4 @@ export function convertRate(audio: Sound, sampleRate: number): Sound {
 export function fades(samples: Float32Array, rise: number, fall: number) {
   for (let i = 0; i < Math.min(samples.length, rise); i++) samples[i] *= rise <= 1 ? 0 : i / (rise - 1);
   for (let i = 0; i < Math.min(samples.length, fall); i++) samples[samples.length - 1 - i] *= fall <= 1 ? 0 : i / (fall - 1);
-}
-export async function listeningCopy(sound: Sound, startSeconds = 0, seconds = 30) {
-  const start = Math.round(startSeconds * sound.sampleRate);
-  const end = Math.min(sound.channels[0].length, start + Math.round(Math.min(30, seconds) * sound.sampleRate));
-  if (start < 0 || end <= start) throw new Error('Choose an excerpt within the render.');
-  const preview = convertRate({ channels: [mono(sound.channels.map(c => c.subarray(start, end)))], sampleRate: sound.sampleRate }, 24000);
-  const rendered = await renderClip({ ...preview, decoder: 'local float' }, {});
-  return { duration: preview.channels[0].length / preview.sampleRate, sampleRate: preview.sampleRate,
-    media: { type: 'audio' as const, mimeType: 'audio/wav' as const, data: rendered.bytes.toString('base64') } };
 }

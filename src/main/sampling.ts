@@ -1,3 +1,4 @@
+import { listeningCopy } from './preview';
 import { randomUUID } from 'node:crypto';
 import { arrangementSchema, trackSchema, instrumentSchema } from '../shared/arrangement';
 import { documentDefinitions } from '../shared/documents';
@@ -11,7 +12,7 @@ import { Documents, type Origin } from './documents';
 import { PoolCursor } from './pools';
 import { chop, pinSource, readMaterial, resolveRegion } from './regions';
 import { Vault } from './vault';
-import { clamp, listeningCopy } from './wave';
+import { clamp } from './wave';
 import type { WorkbenchService } from './service';
 import type { JobContext, Workshop } from './workshop';
 import type { z } from 'zod';

@@ -23,10 +23,20 @@ Your library stays in place.
   AppImage's paths change on every launch.
 
 Linux packages need glibc 2.38 or newer (for example Ubuntu 24.04, Debian 13, or Fedora
-39 and later); v0.2.1 also runs on glibc 2.34 (Ubuntu 22.04, Debian 12). Saving API keys or
-a Codex login on Linux needs a running Secret Service keyring such as GNOME Keyring or
+39 and later); v0.2.1 also runs on glibc 2.34 (Ubuntu 22.04, Debian 12). Saving provider API keys
+on Linux needs a running Secret Service keyring such as GNOME Keyring or
 KWallet; without one, SfxChat reports secure storage as unavailable instead of storing
 secrets in plain text.
+
+## Process library sounds
+
+Choose **Workshop → Process** and pick an original recording or sample. Load
+a starter chain or add processors. Click a step to edit it. Use **Compare A/B**
+to prepare a short before-and-after file, then play it once. Matching levels
+only affects the preview. Save presets with history, add sources for a batch
+or render the chain directly. Select a processed output and choose **Reopen
+original and chain** to work on it again. See the
+[CLI guide](resources/skill/references/workshop.md) for processor discovery.
 
 ## Explore and sample
 

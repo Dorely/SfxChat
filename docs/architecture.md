@@ -66,6 +66,30 @@ read the renderer’s scoped asset, view, review and comparison tray via
 `workspace_selection`. A cursor changes when the selection changes. Reporting
 is debounced and unavailable after disconnect. Only a user can start playback.
 
+## Offline processing
+
+The CLI can request one operation schema from the bridge. Reused input shapes
+use local JSON Schema references. Workshop and CLI pass the same validated
+steps to the main process. A chain is either inline or a versioned project
+document. Saving and queueing pin referenced samples. The main process checks
+originals and loads only the required ranges. It transfers channel buffers to
+a bundled Node worker. One local queue serializes high-memory previews and
+renders. Cancelling terminates the active worker. Completed files stay registered.
+The ceiling is 48 million combined input channel samples and 48 million per
+intermediate sound. Each worker has a ten-minute time limit.
+
+Processing owns a copy of the input. Sidechains are immutable and converted
+to the current sample rate. Dry/wet blending pads shorter paths with zero.
+Pitch and warp use a quarter-hop Hann phase vocoder with nearby bins locked
+to peaks. Formant preservation uses an approximate smoothed spectral envelope.
+Integrated loudness uses the music analyzer's gated K-weighted calculation.
+Short or fully gated material reports null integrated LUFS and uses ungated
+K-weighted energy for matching. The limiter and loudness ceiling use sample
+peaks. Output WAVs retain float samples above full scale and report a warning.
+The asset stores its parent and exact source range or pinned sample, referenced
+hashes, ordered steps, seed and optional preset revision. Preview gain stays
+separate. Edits that affect timing do not inherit old loop metadata.
+
 ## Sampling and document revisions
 
 Schema v9 adds project workshop documents, immutable history, disposable

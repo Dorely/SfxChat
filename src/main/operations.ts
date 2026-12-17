@@ -1,3 +1,6 @@
+import { Processing, type ProcessCall } from './processing';
+import { processDefinitions } from '../shared/processing';
+import { Offline } from './offline';
 import { Sampling, samplingDefinitions, type SamplingCall } from './sampling';
 import { Workshop } from './workshop';
 import { Recordings } from './recordings';
@@ -41,6 +44,7 @@ export const operationDefinitions = {
   ...arrangementOperationDefinitions,
   ...workshopDefinitions,
   ...samplingDefinitions,
+  ...processDefinitions,
   ...acquisitionDefinitions,
   status: { schema: obj({}), description: 'App readiness and provider status, without secrets.' },
   guidance: { schema: obj({ topics: z.array(z.string().min(1)).min(1).max(24).optional() }), description: 'Read shared guidance by topic filename (generative, music-craft, arranging, synthesis, mixing, local-workflow, editing, or provider references). Omit topics for the compatible complete response. Hash always covers the complete guidance manifest.' },
@@ -101,16 +105,18 @@ export const operationDefinitions = {
 export type OperationName = keyof typeof operationDefinitions;
 export type OperationArgs<N extends OperationName> = z.infer<(typeof operationDefinitions)[N]['schema']>;
 export interface UiPort { selection(projectId: string): (import('../shared/workbench').WorkspaceSelection & { cursor: string }) | null; send(command: Omit<UiCommand, 'id'>): Promise<unknown>; state(sessionId: string): PlaybackState }
-export function operationCatalog() {
-  return Object.entries(operationDefinitions).map(([name, value]) => ({
+export function operationCatalog(filter?:unknown) {
+  return Object.entries(operationDefinitions).filter(([name])=>!filter || name===filter).map(([name, value]) => ({
     name, description: value.description,
-    inputSchema: z.toJSONSchema(value.schema, { io: 'input' }),
+    inputSchema: z.toJSONSchema(value.schema, { io: 'input', reused:'ref' }),
   }));
 }
 export class Operations {
   private pending = new Set<Promise<unknown>>();
   private stopped = false;
   readonly arrangements: Arrangements;
+  readonly offline = new Offline();
+  readonly processing: Processing;
   readonly sampling: Sampling;
   readonly workshop: Workshop;
   readonly recordings: Recordings;
@@ -119,8 +125,9 @@ export class Operations {
     this.workshop = new Workshop(service.store);
     this.recordings = new Recordings(service);
     this.sampling = new Sampling(service,this.workshop,this.arrangements);
+    this.processing = new Processing(service,this.sampling.docs,this.workshop,this.offline);
   }
-  async close() { this.stopped = true; await Promise.allSettled([this.recordings.discard(), this.workshop.close(), ...this.pending]); await this.arrangements.close(); }
+  async close() { this.stopped = true; await Promise.allSettled([this.offline.close(), this.recordings.discard(), this.workshop.close(), ...this.pending]); await this.arrangements.close(); }
   call(name: string, raw: unknown, origin: 'user' | 'agent' = 'agent'): Promise<unknown> {
     if (this.stopped) return Promise.reject(new WorkbenchError('CLOSING', 'SfxChat is closing.'));
     if (!Object.hasOwn(operationDefinitions, name)) return Promise.reject(new WorkbenchError('UNKNOWN_OPERATION', 'Unknown workbench operation.'));
@@ -182,6 +189,7 @@ export class Operations {
     const s = this.service, store = s.store;
     if (a.projectId) store.project(a.projectId);
     if (a.sessionId && store.conversation(a.sessionId).projectId !== a.projectId) throw new WorkbenchError('NOT_FOUND', 'Session not found in project.');
+    if (Object.hasOwn(processDefinitions,name)) return this.processing.call(origin,...[name,a] as ProcessCall);
     if (Object.hasOwn(samplingDefinitions, name)) return this.sampling.call(origin,...[name,a] as SamplingCall);
     if (Object.hasOwn(arrangementOperationDefinitions, name)) return this.arrangements.call(name, a, origin);
     const review = () => store.review(a.reviewId, a.projectId);

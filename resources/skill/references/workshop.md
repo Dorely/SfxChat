@@ -85,3 +85,42 @@ cuts with audio_listen before using them.
 - `vault_publish` makes independent audio and its source history available to
   all local projects. Publish only material intended for sharing. Inspect
   packs via `vault_list` and copy into a project with `vault_import`.
+
+## Process sources
+
+Use `process_catalog` with optional type for parameter names and defaults.
+Use `process_save` with a chain containing name, tags and steps to create a
+preset. For revisions, include its id and expectedRevision. Inputs take a
+chain array or a saved reference with id and optional revision.
+
+Example request for `process_preview` with `--media-out compare.wav`
+
+```json
+{
+  "projectId": "<project UUID>",
+  "source": {"assetId": "<recording UUID>", "startSeconds": 2, "endSeconds": 4},
+  "mode": "compare", "levelMatch": true, "seed": 6,
+  "chain": [
+    {"type":"pitchTime","mode":"percussive","semitones":-4,"stretch":1.2},
+    {"type":"transient","attackDb":4},
+    {"type":"limiter","ceilingDb":-2}
+  ]
+}
+```
+
+The timeline reports each listening segment and its preview gain. Compare
+caps each side at 14.8 seconds. Inspect peakDb and integratedLufs on the
+original render. Null LUFS means matching used ungated K-weighted energy.
+For `process_asset`, keep projectId, chain and seed, add requestId and pass
+sources as an array or id for a single whole asset. Optional name supports
+`{index}` and `{name}`. Inspect the finished job's assetIds and levels. A
+processed asset's processRender holds the exact source, steps, seed and hashes.
+
+Each step accepts wet (0–1) and bypass. Points use a normalized at value.
+Envelope values are dB, speed points set rate along the source, pitchEnvelope
+adds semitones over output time. Warp anchors map source seconds to target
+seconds. Trim and splice use positions in the current sound. Crossfades overlap
+the neighbors. A reference is another source, including a pinned sample, for
+ducking, following, EQ or loudness matching, splicing or modulation. Use peak
+normalization, a limiter or a final gain for delivery headroom. A ceiling can
+prevent reaching a loudness target. Check the result before selecting it.

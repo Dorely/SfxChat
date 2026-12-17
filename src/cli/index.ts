@@ -125,9 +125,9 @@ async function main() {
   const raw = flags.input ? await readFile(resolve(flags.input[0]), 'utf8') : flags.json?.[0] ?? '{}';
   const operation = command === 'call' ? name : command;
   const destination = flags['media-out']?.[0];
-  if (destination && !['audio_reel', 'sample_preview', 'audio_listen', 'audio_compare', 'spectrogram_view', 'arrangement_preview'].includes(operation))
+  if (destination && !['audio_reel', 'sample_preview', 'process_preview', 'audio_listen', 'audio_compare', 'spectrogram_view', 'arrangement_preview'].includes(operation))
     throw new WorkbenchError('INVALID_ARGUMENTS', '--media-out requires an operation returning preview media.');
-  const response = await call(operation, JSON.parse(raw.replace(/^\uFEFF/, '')));
+  const response = await call(operation, command === 'tools' && name ? { name } : JSON.parse(raw.replace(/^\uFEFF/, '')));
   if (response.ok && command === 'tools' && name) {
     const found = (response.result as { name: string }[]).find(item => item.name === name);
     if (!found) throw new WorkbenchError('UNKNOWN_OPERATION', 'No such operation. Run sfxchat tools.');

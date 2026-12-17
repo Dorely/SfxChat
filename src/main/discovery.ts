@@ -1,9 +1,10 @@
+import { listeningCopy } from './preview';
 import { createHash } from 'node:crypto';
 import type { ExploreInput, MapPage, RangeInput, Reel, ReelEntry, ReelInput, SourceMap, WindowStats } from '../shared/discovery';
 import type { WorkbenchService } from './service';
 import { measure, measureMap } from './measure';
 import type { JobContext } from './workshop';
-import { bounds, clamp, fades, listeningCopy, mono, peakOf, resample, seeded } from './wave';
+import { bounds, clamp, fades, mono, peakOf, resample, seeded } from './wave';
 import type { Asset } from '../shared/types';
 
 function features(w: WindowStats) {

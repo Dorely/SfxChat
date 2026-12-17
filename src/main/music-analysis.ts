@@ -1,3 +1,4 @@
+import { gatedLoudness } from './dsp';
 import { Biquad, butterworthLowpass, fft, hann, kWeighting, pearson, yieldWork, type FrameSource } from './dsp';
 import type { MusicalAnalysis } from '../shared/types';
 
@@ -122,18 +123,6 @@ export async function computeMusicFeatures(source: FrameSource, options: { signa
   }
   const downbeat = tempo ? estimateDownbeat({ ...base, beats } as MusicFeatures, 4) : { phase: 0, confidence: 0 };
   return { ...base, tempo, tempoHint, beats, beatsPerBar: 4, downbeatPhase: downbeat.phase, downbeatConfidence: downbeat.confidence, key: estimateKey(stft.chroma, stft.count) };
-}
-
-function gatedLoudness(sub: number[]): number | null {
-  if (sub.length < 4) return null;
-  const blocks: number[] = [];
-  for (let j = 0; j + 4 <= sub.length; j++) blocks.push((sub[j] + sub[j + 1] + sub[j + 2] + sub[j + 3]) / 4);
-  const lufs = (z: number) => -0.691 + 10 * Math.log10(z);
-  const absolute = blocks.filter(z => z > 0 && lufs(z) > -70);
-  if (!absolute.length) return null;
-  const relative = lufs(absolute.reduce((a, b) => a + b, 0) / absolute.length) - 10;
-  const gated = absolute.filter(z => lufs(z) > relative);
-  return gated.length ? lufs(gated.reduce((a, b) => a + b, 0) / gated.length) : null;
 }
 
 async function spectralFeatures(mono: Float32Array, rate: number, signal?: AbortSignal) {

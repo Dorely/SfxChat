@@ -1,5 +1,13 @@
 # Source provenance
 
+## Offline processing (2026-12-17)
+
+The processors and worker are original TypeScript. Consulted the
+[W3C Audio EQ Cookbook](https://www.w3.org/TR/audio-eq-cookbook/) for
+biquad definitions and the [librosa phase vocoder notes](https://librosa.org/doc/main/generated/librosa.phase_vocoder.html)
+for phase propagation and transient limitations. No source code or binaries
+were taken from these references.
+
 ## Recording and direct media import (2026-12-17)
 
 Reviewed [Electron session permissions](https://www.electronjs.org/docs/latest/api/session),

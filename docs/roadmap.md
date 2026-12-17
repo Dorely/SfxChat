@@ -10,7 +10,7 @@ belongs to the external agent's host. Exports stay engine-neutral.
 1. Shipped in v0.5 — CLI as sole agent interface, project-based operation, file media and live selection.
 2. Shipped in v0.6 — Human-activated recording with briefs, media and soundtrack import, long sources and provenance.
 3. Shipped in v0.7 — Multiresolution exploration, audition reels, slicing, sample pools and shared vault.
-4. Non-destructive processing, batching, dynamics, timing and pitch.
+4. Shipped in v0.8 — Non-destructive processing, batching, dynamics, timing and pitch.
 5. Layered effects with synchronization, nested recipes and macro parameters.
 6. Seeded event generators, additional synthesis, materials and modulation.
 7. Spectral restoration, cross-synthesis, granular controls and spatial processing.
@@ -136,6 +136,8 @@ format and consuming-tool documentation first. Review cards can loop between poi
   export dialog shows embedded loop points.
 
 ### 5. Processing library audio
+
+Shipped as a separate Process tab with its own offline processors and batch source list in v0.8.
 
 `process_asset` renders a derivative with exact lineage: normalize (peak or LUFS
 target with a peak ceiling), gain, reverse, DC removal, speed/pitch/time-stretch,
