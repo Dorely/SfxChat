@@ -1,3 +1,21 @@
+# Sampling v0.7.0 (2026-12-17)
+
+- Windows and WSL passed typecheck and production builds. Ran both CLI
+  builds. The WSL live owner mapped 202 seconds to 202 windows, prepared a
+  four-part reel of the imported CC0 leaves and saved twelve transient
+  regions into a pool. Host listening confirmed separated short rustles.
+  Reversed one member in revision 2. The pool still drew revision 1.
+- Created a pitched Studio sampler with a sustain range and a twelve-pad
+  Studio kit. The kit rendered a 1,392,044-byte WAV preview. Published
+  three cuts to the vault, imported into a second project and inspected
+  the retained creator and license. No paid generation occurred.
+- In the real Linux browser UI chose Moving leaves, requested five ranked
+  windows, prepared a reel and selected the second item. Its 0.600–0.900 s
+  selection saved as frames 26,460–39,690. CLI preview returned 0.300 s
+  and similarity search returned the same start. Checked archiving and
+  restore through revision 3. Fixed and rechecked historical pool names in
+  the UI. Stopped the host. No native desktop or installed-package check.
+
 # Recording and acquisition v0.6.0 (2026-12-17)
 
 - Windows and WSL Ubuntu x64 passed typecheck and the production build.

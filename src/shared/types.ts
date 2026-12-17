@@ -13,6 +13,8 @@ export interface Conversation {
 }
 export interface Asset {
   acquisition?: import('./acquisition').Acquisition;
+  sampleRender?: import('./documents').DocumentRecord<import('./samples').Region>;
+  vaultSource?: { packId: string; item: number; hash: string; lineage: Asset[] };
   id: string; projectId: string; name: string; description: string; tags: string[]; collections: string[];
   review: Review; feedback: string; source: 'generated' | 'imported' | 'edited' | 'authored'; kind: AssetKind;
   format: 'mp3' | 'wav' | 'ogg' | 'mid'; hash: string; bytes: number; duration: number | null;

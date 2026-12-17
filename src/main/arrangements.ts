@@ -149,7 +149,7 @@ export class Arrangements {
             .get(id, revision),
         );
   }
-  private async save(
+  async save(
     projectId: string,
     doc: Arrangement,
     origin: "user" | "agent",

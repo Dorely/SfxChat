@@ -32,7 +32,7 @@ export class Store {
     this.db.pragma('journal_mode = WAL');
     this.db.pragma('foreign_keys = ON');
     const version = this.db.pragma('user_version', { simple: true }) as number;
-    if (version > 8) { this.db.close(); throw new Error('This library was created by a newer SfxChat version.'); }
+    if (version > 9) { this.db.close(); throw new Error('This library was created by a newer SfxChat version.'); }
     if (version === 0) this.db.transaction(() => {
       // Fresh library gets the complete v2 shape. project_id carries no REFERENCES clause so a
       // fresh and an upgraded database stay structurally identical.
@@ -99,6 +99,14 @@ export class Store {
         CREATE INDEX workshop_jobs_project ON workshop_jobs(project_id);
         CREATE TABLE recording_requests (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, request_id TEXT NOT NULL UNIQUE, brief TEXT NOT NULL, json TEXT NOT NULL);
         PRAGMA user_version = 8;`);
+    })();
+    if (version < 9) this.db.transaction(() => {
+      this.db.exec(`CREATE TABLE workshop_documents (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, kind TEXT NOT NULL, json TEXT NOT NULL);
+        CREATE INDEX workshop_documents_project ON workshop_documents(project_id, kind);
+        CREATE TABLE workshop_history (id TEXT NOT NULL REFERENCES workshop_documents(id) ON DELETE CASCADE, revision INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY(id,revision));
+        CREATE TABLE source_maps (project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, key TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY(project_id,key));
+        CREATE TABLE sample_vault (id TEXT PRIMARY KEY, json TEXT NOT NULL);
+        PRAGMA user_version = 9;`);
     })();
     this.db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS listening_search USING fts5(project UNINDEXED, review UNINDEXED, asset UNINDEXED, note UNINDEXED, text, tokenize='unicode61')");
   }

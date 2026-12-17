@@ -195,6 +195,8 @@ export const instrumentSchema = z
     motion: z.array(routeSchema).max(12).optional(),
     params: paramsSchema,
     sampleId: z.string().uuid().optional(),
+    sustainLoop: z.object({ startFrame: z.number().int().nonnegative(), endFrame: z.number().int().positive() }).strict()
+      .refine(loop => loop.endFrame > loop.startFrame, "Loop end must follow its start.").optional(),
     pads: z
       .array(
         z

@@ -28,6 +28,23 @@ a Codex login on Linux needs a running Secret Service keyring such as GNOME Keyr
 KWallet; without one, SfxChat reports secure storage as unavailable instead of storing
 secrets in plain text.
 
+## Explore and sample
+
+In **Workshop → Samples**, pick a source and choose **Find moments**. Sort
+by attacks, level, brightness, tonal character or acoustic similarity. Narrow
+the search to a waveform selection and decrease the window size for more detail.
+**Prepare reel** makes a short listening copy. Click a numbered excerpt to
+select the matching source frames. Only a playback button starts audio.
+
+Use **Slice** to suggest cuts from onsets, gaps, timestamps, recording markers,
+beats, bars or equal divisions. **Edit** stores exact source frames, edges,
+loop, root pitch, channel, reversal and notes as a revision. Consolidate a
+saved sample when you need an independent WAV. **Workshop → Pools** combines
+revisions with weights and velocity ranges, builds a Studio instrument, or
+publishes a named audio pack to the local vault for other projects.
+Publishing copies audio and its source history. Deleting the source project
+leaves those shared copies available.
+
 ## Record and import in the Workshop
 
 Open **Workshop → Record** and create a brief, or have an external agent

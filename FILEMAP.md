@@ -7,6 +7,11 @@ is recorded in [verification](docs/verification.md).
 
 | Path | Ownership |
 | --- | --- |
+| [src/shared/documents.ts](src/shared/documents.ts), [src/main/documents.ts](src/main/documents.ts) | Project documents with immutable revisions, headings, archive and restore. |
+| [src/shared/discovery.ts](src/shared/discovery.ts), [src/main/discovery.ts](src/main/discovery.ts), [measure.ts](src/main/measure.ts) | Technical source maps, acoustic ranking and time-mapped audition reels. |
+| [src/shared/samples.ts](src/shared/samples.ts), [src/main/sampling.ts](src/main/sampling.ts) | Sample and pool operations, Studio instrument creation and consolidation. |
+| [src/main/wave.ts](src/main/wave.ts), [regions.ts](src/main/regions.ts), [pools.ts](src/main/pools.ts), [vault.ts](src/main/vault.ts) | PCM transforms, slicing and sample rendering, seeded pool cursors, portable local audio packs. |
+| [src/renderer/Samples.tsx](src/renderer/Samples.tsx), [Pools.tsx](src/renderer/Pools.tsx), [WorkshopControls.tsx](src/renderer/WorkshopControls.tsx) | Waveform, cuts, sample and pool editors, vault, history, shared preview and form controls. |
 | [src/shared/workshop.ts](src/shared/workshop.ts), [src/main/workshop.ts](src/main/workshop.ts) | Durable local jobs, cancellation and progress. |
 | [src/shared/acquisition.ts](src/shared/acquisition.ts) | Import, source attribution, recording and brief schemas. |
 | [src/main/sources.ts](src/main/sources.ts) | Stage files and direct public media, folder batches, local codec and verified copies. |
@@ -113,7 +118,7 @@ is recorded in [verification](docs/verification.md).
 | [src/renderer/ProviderSettings.tsx](src/renderer/ProviderSettings.tsx) | Vendor key entry, encrypted-key conflict selection, and voice defaults. |
 | [src/shared/music-models.ts](src/shared/music-models.ts) | Music provider presets, reviewed model catalogs, and app-side duration bounds. |
 | [src/main/music-registry.ts](src/main/music-registry.ts) | Music model target registry and active/override resolution through shared vendor keys. |
-| [src/main/store.ts](src/main/store.ts) | SQLite schema v8 migrations, project reviews/shared Playground, lifecycle locks/history, workspace deletion and request replay, FTS5, assets, job sessions, and recovery. |
+| [src/main/store.ts](src/main/store.ts) | SQLite schema v9 migrations, project reviews/shared Playground, lifecycle locks/history, workspace deletion and request replay, FTS5, assets, job sessions, and recovery. |
 | [src/main/media.ts](src/main/media.ts) | Original storage, import, integrity checks, PCM16 conversion, serialized editing/analysis, bounded decoded cache, streamed/decoded frame sources, and cached musical features for analysis, loop search, and seam renders. |
 | [src/shared/listening.ts](src/shared/listening.ts) | Comparison recipes, timelines, annotation and media contracts. |
 | [src/main/listening.ts](src/main/listening.ts) | Bounded audition, scene mixing, comparison replay and source mapping for notes. |

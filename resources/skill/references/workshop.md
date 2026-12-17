@@ -43,3 +43,45 @@ actual assetIds even on completed briefs. Read recording markers, input
 processing, level and clippedSamples from acquisition.recording. Audition
 with your host before choosing material. Use `recording_finish` with the
 current expectedRevision to withdraw an obsolete request.
+
+## Discover and audition
+
+Run `source_scan` on long audio, then `source_explore` with matching id,
+bounds and windowMs. Inspect the actual windowFrames and sampleRate. Try
+strategy diverse or even over the full range, then zoom to promising
+intervals at 50–250 ms. filter takes inclusive ranges such as
+`{"rmsDb":[-60,-16],"silence":[0,0.4]}`. For similar supply a like reference
+with assetId and optionally a range up to 30 seconds. Measurements and
+acoustic similarities are leads. Use host audio to confirm content.
+
+`audio_reel` accepts the same search or explicit intervals. Write its WAV
+with --media-out. Check truncated. Use timeline entries to translate
+24 kHz preview frames into source seconds or absolute source frames. Each
+entry includes its source hash, gain and original sample rate. Recheck
+cuts with audio_listen before using them.
+
+## Capture, reuse and organize
+
+- `sample_capture` takes a region with assetId and name. Use absolute
+  startFrame/endFrame or startSeconds/endSeconds. End is exclusive. Padding
+  and zero crossing are applied once. Supply loop and markers in source frames.
+  Read the saved boundaries, pitch estimate and confidence. The requested
+  field records the original parameters. `sample_preview` returns a listening
+  copy for source {sampleId,revision} or {assetId,...range}.
+- `sample_chop` proposes slices. Use mode transients, silence, markers,
+  manual with atSeconds or atFrames, beats, bars or equal. Adjust the bounds,
+  sensitivity, minimum length, overlap and options. Save with save:true.
+  Add pool:true for a pool. Use `sample_consolidate` for independent WAVs.
+- `workshop_list`, `workshop_get` and `workshop_history` expose editable
+  documents. Save edits with id and expectedRevision. Archive and restore
+  create new revisions. Use workshop_headings to resolve pinned names.
+- `pool_save` pins members by revision. Use `pool_draw` with velocity and
+  seed. Sequence stops at the end, roundRobin wraps, shuffle consumes a bag,
+  random and weighted respect avoidRepeat where possible.
+  `sample_instrument` takes source {id,revision} of a sample or pool. Use
+  type pads for a kit and sampler or granular for a pitched single member.
+  A new arrangement includes a pattern. To change an existing instrument
+  supply arrangementId, expectedRevision and trackId.
+- `vault_publish` makes independent audio and its source history available to
+  all local projects. Publish only material intended for sharing. Inspect
+  packs via `vault_list` and copy into a project with `vault_import`.

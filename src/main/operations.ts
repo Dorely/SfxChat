@@ -1,3 +1,4 @@
+import { Sampling, samplingDefinitions, type SamplingCall } from './sampling';
 import { Workshop } from './workshop';
 import { Recordings } from './recordings';
 import { exportSource, ingest, safeUrl } from './sources';
@@ -28,7 +29,7 @@ const obj = <T extends z.ZodRawShape>(shape: T) => z.object(shape).strict();
 const assetId = idSchema.describe('Asset ID. A unique ID prefix of at least 8 characters or an exact asset name also resolves.');
 const importEntry = z.union([z.string().min(1), fileImportSchema]);
 /** Operations whose `id` names an asset; their asset arguments accept ID prefixes and exact names. */
-const ASSET_ID_OPERATIONS = new Set(['source_attribution', 'export_source', 'inspect_asset', 'update_asset', 'analyze_audio', 'find_loop_points', 'trim_asset', 'spectrogram_view', 'audio_listen', 'export_asset']);
+const ASSET_ID_OPERATIONS = new Set(['source_scan', 'source_explore', 'audio_reel', 'sample_chop', 'source_attribution', 'export_source', 'inspect_asset', 'update_asset', 'analyze_audio', 'find_loop_points', 'trim_asset', 'spectrogram_view', 'audio_listen', 'export_asset']);
 /** Appended to validation errors on these top-level fields, which callers most often get wrong. */
 const FIELD_HINTS: Record<string, string> = {
   requestId: 'generate a new random UUID (for example crypto.randomUUID()) for each new request; reuse an earlier requestId only to recover that same request',
@@ -39,6 +40,7 @@ const exportFields = { destination: z.string().min(1), format: z.enum(['original
 export const operationDefinitions = {
   ...arrangementOperationDefinitions,
   ...workshopDefinitions,
+  ...samplingDefinitions,
   ...acquisitionDefinitions,
   status: { schema: obj({}), description: 'App readiness and provider status, without secrets.' },
   guidance: { schema: obj({ topics: z.array(z.string().min(1)).min(1).max(24).optional() }), description: 'Read shared guidance by topic filename (generative, music-craft, arranging, synthesis, mixing, local-workflow, editing, or provider references). Omit topics for the compatible complete response. Hash always covers the complete guidance manifest.' },
@@ -109,12 +111,14 @@ export class Operations {
   private pending = new Set<Promise<unknown>>();
   private stopped = false;
   readonly arrangements: Arrangements;
+  readonly sampling: Sampling;
   readonly workshop: Workshop;
   readonly recordings: Recordings;
   constructor(private service: WorkbenchService, private ui: UiPort, private exporter: Exporter, font: () => Promise<SoundfontInfo>) {
     this.arrangements = new Arrangements(service, font);
     this.workshop = new Workshop(service.store);
     this.recordings = new Recordings(service);
+    this.sampling = new Sampling(service,this.workshop,this.arrangements);
   }
   async close() { this.stopped = true; await Promise.allSettled([this.recordings.discard(), this.workshop.close(), ...this.pending]); await this.arrangements.close(); }
   call(name: string, raw: unknown, origin: 'user' | 'agent' = 'agent'): Promise<unknown> {
@@ -178,6 +182,7 @@ export class Operations {
     const s = this.service, store = s.store;
     if (a.projectId) store.project(a.projectId);
     if (a.sessionId && store.conversation(a.sessionId).projectId !== a.projectId) throw new WorkbenchError('NOT_FOUND', 'Session not found in project.');
+    if (Object.hasOwn(samplingDefinitions, name)) return this.sampling.call(origin,...[name,a] as SamplingCall);
     if (Object.hasOwn(arrangementOperationDefinitions, name)) return this.arrangements.call(name, a, origin);
     const review = () => store.review(a.reviewId, a.projectId);
     const sessionJobs = () => store.jobs(a.projectId).filter(j => !a.sessionId || j.conversationId === a.sessionId);

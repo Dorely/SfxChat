@@ -3,13 +3,17 @@ import type { Asset, Snapshot } from '../shared/types';
 import type { Attribution, RecordingRequest } from '../shared/acquisition';
 import { isBusy, type WorkshopJob } from '../shared/workshop';
 import { workbench, message, split } from './workbench';
+import Samples from './Samples';
+import Pools from './Pools';
 import Recorder from './Recorder';
 import './workshop.css';
 
-type Page = 'Record' | 'Import' | 'Jobs';
-const pages: Page[] = ['Record', 'Import', 'Jobs'];
+type Page = 'Record' | 'Import' | 'Samples' | 'Pools' | 'Jobs';
+const pages: Page[] = ['Record', 'Import', 'Samples', 'Pools', 'Jobs'];
 export interface WorkshopProps {
   snapshot: Snapshot;
+  selected?: string;
+  select(id: string): void;
   recordingId?: string;
   commandId?: string;
   inspect(id: string): void;
@@ -144,6 +148,7 @@ export default function Workshop(props: WorkshopProps) {
     return () => { ++serial.current; unsub(); };
   }, [projectId]);
   const queued = (job: WorkshopJob) => { setJobs(prior => [job, ...prior.filter(item => item.id !== job.id)]); setPage('Jobs'); };
+  const panel = { projectId, assets:snapshot.assets, selected:props.selected, select:props.select, queued, inspect };
   const running = jobs.filter(isBusy).length;
   return <section className="workshop" aria-label="Sound workshop">
     <div className="wk-heading">
@@ -153,6 +158,8 @@ export default function Workshop(props: WorkshopProps) {
     {error && <p role="alert">{error}</p>}
     {page === 'Record' && <Recorder projectId={projectId} requests={requests} selected={selected} select={select} assets={snapshot.assets} onBusy={state => { lock(state); onBusy(state); }} inspect={inspect} />}
     {page === 'Import' && <Import projectId={projectId} queued={queued} />}
+    {page === 'Samples' && <Samples {...panel}/>}
+    {page === 'Pools' && <Pools {...panel}/>}
     {page === 'Jobs' && <Jobs projectId={projectId} jobs={jobs} inspect={inspect} />}
   </section>;
 }

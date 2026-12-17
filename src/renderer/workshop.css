@@ -42,3 +42,13 @@
 .wk-meter small { color: var(--muted); font-size: 11px; }
 .source-detail { padding: 14px; margin-top: 12px; }
 @media (max-width: 980px) { .wk-split { grid-template-columns: 1fr; } .workshop { padding: 16px; } }
+
+.wk-wave { display: flex; flex-direction: column; padding: 8px 0; background: var(--sunken); border-radius: 8px; }
+.wk-wave svg { height: 104px; width: 100%; }
+.wk-wave input { width: 100%; margin: 1px 0; }
+.wk-scroll { max-height: 400px; overflow: auto; scrollbar-width: thin; }
+.wk-scroll table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }
+.wk-scroll :is(td,th) { padding: 7px 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.wk-scroll th { color: var(--muted); font-weight: 500; }
+.wk-scroll tr[aria-selected=true] { background: var(--accent-soft); color: var(--accent); }
+.wk-scroll .wk-row > span:first-child { margin-right: auto; }

@@ -456,8 +456,14 @@ export class SoundEngine {
         ),
         reverse = voice.reverse ?? valueOf(p, "reverse") >= 0.5;
       const read = (position: number, ch: number) => {
-        if (valueOf(p, "loop") >= 0.5 && !voice.sampleId)
-          position = ((position % length) + length) % length;
+        if (valueOf(p, "loop") >= 0.5 && !voice.sampleId) {
+          const sustain = !pad && ins.sustainLoop;
+          if (sustain && sustain.startFrame >= start && sustain.endFrame <= end) {
+            const from = reverse ? end - sustain.endFrame : sustain.startFrame - start;
+            const period = sustain.endFrame - sustain.startFrame;
+            if (position >= from + period) position = from + (position - from) % period;
+          } else position = ((position % length) + length) % length;
+        }
         if (position < 0 || position >= length) return 0;
         const at = clamp(
             reverse ? end - 1 - position : start + position,

@@ -66,6 +66,32 @@ read the renderer’s scoped asset, view, review and comparison tray via
 `workspace_selection`. A cursor changes when the selection changes. Reporting
 is debounced and unavailable after disconnect. Only a user can start playback.
 
+## Sampling and document revisions
+
+Schema v9 adds project workshop documents, immutable history, disposable
+technical maps and a shared vault. Document writes compare the current
+revision before appending. Restoring and archiving also append. Pools pin
+sample IDs and revisions, and pool cursors take an explicit seed. Whole assets
+are immutable audio references. Source documents use absolute half-open frame
+intervals. Snapping and padding resolve once. Consolidation copies samples
+into a float WAV with the source record and retains its parent asset.
+Studio instruments receive independent assets and an optional sustain
+subrange for pitched looping. Audio clips retain their own play range.
+
+A scan measures all frames for level, crest, stereo and 5 ms energy changes.
+It estimates spectrum on up to ten Hann-windowed 1024-point transforms per
+window and pitch by normalized lag correlation. Results are technical cues.
+The last twelve maps per project are cached by hash, interval and requested
+resolution. The maximum of 16,384 windows can widen the effective step.
+A reel contains up to 30 s of 24 kHz mono audio with click-reduction edges,
+source and reel frames and an optional explicitly reported peak gain.
+Reels and temporary previews create no asset and start no playback.
+
+The vault is an explicit cross-project boundary. A pack owns its own WAV
+files and source snapshots, including attribution and provenance. Import
+checks the copied hash and registers fresh assets in the destination project.
+A source project's lifetime does not constrain the shared copy.
+
 ## Recording, ingestion and local jobs
 
 Schema v8 adds project-owned recording requests and workshop jobs. A request
