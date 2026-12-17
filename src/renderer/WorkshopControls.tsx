@@ -49,12 +49,12 @@ export function useDocuments(projectId: string, kind: DocKind, archived = false,
   }, [projectId, kind, archived, query]);
   return {list,error};
 }
-export function SourceChoice({ assets, value, change, label = 'Source', empty }: {
-  assets: Asset[]; value: string; change(value:string):void; label?: string; empty?: string;
+export function SourceChoice({ assets, value, change, label = 'Source', empty, includeMidi = false }: {
+  assets: Asset[]; value: string; change(value:string):void; label?: string; empty?: string; includeMidi?: boolean;
 }) {
   return <label>{label}<select value={value} onChange={e => change(e.target.value)}>
     {empty && <option value="">{empty}</option>}
-    {assets.filter(a => a.format !== 'mid').map(a => <option key={a.id} value={a.id}>{a.name} · {a.duration?.toFixed(2) ?? '?'} s · {a.id.slice(0,8)}</option>)}
+    {assets.filter(a => includeMidi || a.format !== 'mid').map(a => <option key={a.id} value={a.id}>{a.name} · {a.duration?.toFixed(2) ?? '?'} s · {a.id.slice(0,8)}</option>)}
   </select></label>;
 }
 

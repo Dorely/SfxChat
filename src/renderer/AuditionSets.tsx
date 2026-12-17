@@ -35,7 +35,7 @@ export default function AuditionSets(props:SetProps) {
   const review=()=>void run(async()=>{
     const label=scene.name.slice(0,200);
     const result=await workbench<{id:string;ui:{status:string}}>('review_create',{projectId,content:{title:label,cues:[
-      {key:'set',label,candidates:assetIds.map(assetId=>({assetId}))}
+      {key:'set',label,selectedAssetIds:[],candidates:assetIds.map(assetId=>({assetId}))}
     ]}});
     setNotice('Review saved · '+result.id+' · '+result.ui.status);
   });

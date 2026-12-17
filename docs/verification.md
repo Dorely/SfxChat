@@ -1,3 +1,26 @@
+# Ordered reviews and delivery v0.13.0 (2026-12-17)
+
+- Ran typecheck and production builds on Windows x64 and Ubuntu WSL.
+  Checked Windows CLI help. Both helpers encoded a 24 kHz loop and WSL
+  reimported both at 0.05–1.05 s. A bad loop was rejected. Windows FFmpeg
+  wrote FLAC and M4A that imported in WSL.
+- In WSL, selected and reordered three variations on a cue alongside a
+  single-pick cue. Rejected a stale revision. Checked notes, attribution,
+  changed cue keys, legacy numbered exports and profile delivery. The real
+  browser showed the saved order and exported the same four clips, a sprite
+  and its index. Verified six files in the UI with the local receipt.
+- Compared all four 24-bit PCM ranges byte for byte to the sprite.
+  Each gap contained 7,200 frames of exact silence. RIFF cue positions
+  matched the index. Exported WAV16/24/32, float WAV, FLAC16/24, Vorbis,
+  AAC in M4A and original copies. Inspected rate, depth, loop comments,
+  exclusive and inclusive WAV ends. The 44.1 kHz loop started at frame
+  2,205 with length 44,100. Rejected duplicate names and a lossy sprite.
+  An eight-file batch reused three renamed files. Verification caught
+  four altered bytes and a mismatched manifest receipt.
+- Verified the eight-step family, a layer export and two listening mixes
+  after restart. No native save-dialog check, third-party game import,
+  physical microphone or paid operation. No human approvals recorded.
+
 # Sound families and scenarios v0.12.0 (2026-12-17)
 
 - Typechecked and production-built on Windows and Ubuntu WSL. Verified

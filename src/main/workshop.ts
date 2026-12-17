@@ -26,7 +26,8 @@ export class Workshop {
     }
   }
   private save(job: WorkshopJob) {
-    job.updatedAt = now();
+    const at = now();
+    if (at > job.updatedAt) job.updatedAt = at;
     this.store.db.prepare('UPDATE workshop_jobs SET json=? WHERE id=?').run(JSON.stringify(job), job.id);
     this.store.notify();
   }

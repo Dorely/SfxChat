@@ -28,6 +28,23 @@ on Linux needs a running Secret Service keyring such as GNOME Keyring or
 KWallet; without one, SfxChat reports secure storage as unavailable instead of storing
 secrets in plain text.
 
+## Export a set of sounds
+
+In Playground, enable **Keep multiple variations in selection order** on
+a cue before picking. Each kept sound gets a number. A single-choice cue
+still works alongside it.
+
+Open **Workshop → Delivery** and choose sounds, a saved review or a
+completed batch. Start with an export profile, preview filenames and
+choose a new folder. Export individual files, a gap-separated audio
+sprite with frame offsets, or both. Options include 16/24/32-bit PCM and
+float WAV, 16/24-bit FLAC, Ogg Vorbis, AAC in M4A and exact library copies.
+WAV can embed named markers. WAV and Vorbis conversions carry saved loops.
+
+Use **Verify or reuse an earlier pack** to check the files against
+the manifest and the local job receipt. The manifest may include notes,
+prompts, source links and credits. Review it before sharing.
+
 ## Produce a set of variations
 
 Choose a saved design in **Workshop → Families**. Add controls to vary,
@@ -145,7 +162,7 @@ Use **Settings → Agent integrations** to refresh installed skills after upgrad
 
 ## Workspace and providers
 
-SfxChat 0.5 uses external agents through the CLI. The desktop has no chat login
+SfxChat uses external agents through the CLI. The desktop has no chat login
 or server registration. The top bar switches, creates, renames, and deletes optional
 sessions for organizing jobs. Effects Library, Music Library, Voice Library, and
 project-wide Playground views share the right workspace. Generate sound

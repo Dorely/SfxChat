@@ -7,6 +7,10 @@ is recorded in [verification](docs/verification.md).
 
 | Path | Ownership |
 | --- | --- |
+| [src/shared/delivery.ts](src/shared/delivery.ts), [src/renderer/Delivery.tsx](src/renderer/Delivery.tsx) | Export contracts, starter profiles, plan, write, reuse and verify controls. |
+| [src/main/delivery.ts](src/main/delivery.ts), [delivery-plan.ts](src/main/delivery-plan.ts) | Ordered review, job and asset selections, filenames, provenance, reuse and receipts. |
+| [src/main/delivery-render.ts](src/main/delivery-render.ts), [encode.ts](src/main/encode.ts) | Offline conversion, sprite frames, RIFF labels and loops, Vorbis, FLAC and AAC. |
+| [src/main/pack-files.ts](src/main/pack-files.ts) | New folders, relative member checks and SHA-256 receipts. |
 | [src/shared/families.ts](src/shared/families.ts), [context.ts](src/shared/context.ts) | Variation, technical check and listening scenario contracts. |
 | [src/main/families.ts](src/main/families.ts), [takes.ts](src/main/takes.ts) | Family planning, pinned revisions, per-slot sampling and batch renders. |
 | [src/main/quality.ts](src/main/quality.ts), [simulate.ts](src/main/simulate.ts) | Signal measurements, near-duplicate comparison and voice-limited mix simulation. |

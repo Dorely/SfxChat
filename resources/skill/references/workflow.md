@@ -55,11 +55,15 @@ Use SfxChat's cue reviews for audition and handoff. Prepare an ordered board wit
 briefs, candidates, optional current references, and saved preview gains. Opening a
 review does not start audio. Playback requires a user click; agents cannot start or
 stop it through the CLI. Users can toggle Loop in the UI. Saved cue decisions distinguish unreviewed,
-a selected candidate, and reject-all. Keep cue and candidate notes specific. Read the
+one or several ordered picks, and reject-all. Keep cue and candidate notes specific. Read the
 current revision before updating, supply expectedRevision, and reconcile concurrent
 feedback instead of overwriting it. review_history retains prior saved revisions;
 per-cue decision and feedback attribution remains separate from general asset reviews.
 Playback status proves only player state, never hearing or human approval.
+
+For multiple picks on a cue and bulk delivery, see
+[Deliver sounds](workshop.md#deliver-sounds). Vorbis conversions embed
+loop comments for readers supporting LOOPSTART and LOOPLENGTH.
 
 Export exact originals, PCM WAV, or Ogg Vorbis through the workbench to absolute
 destinations; missing parent folders are created. export_asset refuses an existing

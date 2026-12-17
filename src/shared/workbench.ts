@@ -7,16 +7,27 @@ export const cueSchema = z.object({
   candidates: z.array(z.object({ assetId: z.string().uuid(), label: z.string().max(200).default(''), notes: z.string().max(10000).default(''), gainDb: z.number().min(-60).max(12).default(0) }).strict()).max(128),
   referenceId: z.string().uuid().nullable().default(null), referenceGainDb: z.number().min(-60).max(12).default(0),
   decision: z.enum(['unreviewed', 'selected', 'rejected']).default('unreviewed'), selectedAssetId: z.string().uuid().nullable().default(null),
+  selectedAssetIds: z.array(z.string().uuid()).max(128).optional().describe('Enable multiple selections and keep these candidates in order. The first is also selectedAssetId.'),
   notes: z.string().max(10000).default('')
 }).strict().superRefine((cue, ctx) => {
   if (new Set(cue.candidates.map(c => c.assetId)).size !== cue.candidates.length) ctx.addIssue({ code: 'custom', message: 'Candidate IDs must be unique.' });
-  if (cue.decision === 'selected' ? !cue.candidates.some(c => c.assetId === cue.selectedAssetId) : cue.selectedAssetId !== null)
-    ctx.addIssue({ code: 'custom', message: 'Only a selected decision may name one of this cue’s candidates.' });
+  const picks = cue.selectedAssetIds ?? (cue.selectedAssetId ? [cue.selectedAssetId] : []);
+  if ((cue.decision === 'selected') !== !!picks.length || (cue.selectedAssetId && cue.selectedAssetId !== picks[0]))
+    ctx.addIssue({ code: 'custom', message: 'A selected decision needs one or more picks. If provided, selectedAssetId must be the first pick.' });
+  if (new Set(picks).size !== picks.length || picks.some(id => !cue.candidates.some(c => c.assetId === id)))
+    ctx.addIssue({ code: 'custom', message: 'Keep distinct candidates from this cue.' });
 });
 export const boardInputSchema = z.object({ title: z.string().trim().min(1).max(200), cues: z.array(cueSchema).max(128) }).strict().superRefine((board, ctx) => {
   if (new Set(board.cues.map(c => c.key.toLowerCase())).size !== board.cues.length) ctx.addIssue({ code: 'custom', message: 'Cue keys must be unique (case insensitive).' });
 });
 export type ReviewCue = z.infer<typeof cueSchema>;
+export function cuePicks(cue: ReviewCue): string[] {
+  return cue.selectedAssetIds ?? (cue.selectedAssetId ? [cue.selectedAssetId] : []);
+}
+export function selection(ids: string[], multiple: boolean, reject = false): Partial<ReviewCue> {
+  return { decision: ids.length ? 'selected' : reject ? 'rejected' : 'unreviewed',
+    selectedAssetId: ids[0] ?? null, selectedAssetIds: multiple ? ids : undefined };
+}
 export type ReviewContent = z.infer<typeof boardInputSchema>;
 export interface ReviewStamp { origin: 'user' | 'agent'; at: string; revision: number }
 export interface CueAudit { decision: ReviewStamp; notes: ReviewStamp; candidates: Record<string, ReviewStamp> }

@@ -1,7 +1,7 @@
 import type { SavedComparison, Annotation } from '../shared/listening';
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
-import { WorkbenchError, type ReviewBoard, type ReviewContent } from '../shared/workbench';
+import { cuePicks, WorkbenchError, type ReviewBoard, type ReviewContent } from '../shared/workbench';
 import type { Asset, AssetKind, AssetUpdate, Conversation, AnyGenerationInput, Job, Project, TitleSource } from '../shared/types';
 
 const now = () => new Date().toISOString();
@@ -134,6 +134,7 @@ export class Store {
       const finalContent = content ?? old;
       if (!finalContent) throw new WorkbenchError('INVALID_ARGUMENTS', 'Review content is required.');
       for (const cue of finalContent.cues) {
+        if (cue.selectedAssetIds) cue.selectedAssetId = cue.selectedAssetIds[0] ?? null;
         for (const candidate of cue.candidates) this.asset(candidate.assetId, projectId);
         if (cue.referenceId) this.asset(cue.referenceId, projectId);
         if (cue.comparisonId) {
@@ -147,7 +148,7 @@ export class Store {
         const previous = old?.cues.find(c => c.key === cue.key), audit = old?.cueAudit?.[cue.key];
         const fallback = old ? { origin: old.origin, at: old.updatedAt, revision: old.revision } : stamp;
         return [cue.key, {
-          decision: previous?.decision === cue.decision && previous?.selectedAssetId === cue.selectedAssetId ? audit?.decision ?? fallback : stamp,
+          decision: previous?.decision === cue.decision && JSON.stringify(cuePicks(previous)) === JSON.stringify(cuePicks(cue)) ? audit?.decision ?? fallback : stamp,
           notes: previous?.notes === cue.notes ? audit?.notes ?? fallback : stamp,
           candidates: Object.fromEntries(cue.candidates.map(c => [c.assetId, previous?.candidates.find(p => p.assetId === c.assetId)?.notes === c.notes ? audit?.candidates[c.assetId] ?? fallback : stamp]))
         }];

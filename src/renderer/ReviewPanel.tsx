@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import type { Asset, Snapshot } from '../shared/types';
-import type { ReviewBoard, ReviewContent, ReviewCue } from '../shared/workbench';
+import { cuePicks, selection, type ReviewBoard, type ReviewContent, type ReviewCue } from '../shared/workbench';
 import { CueComparison } from './Comparison';
 import { AudioCardFrame } from './AudioCard';
 import Icon from './Icon';
@@ -125,7 +125,12 @@ export default function ReviewPanel({ snapshot, sessionId, selectedId, onSelect,
   });
   const decide = (index: number, decision: ReviewCue['decision'], selectedAssetId: string | null = null) => {
     if (busyRef.current) return;
-    const next = cueChange(index, { decision, selectedAssetId });
+    const cue = draftRef.current?.cues[index];
+    if (!cue) return;
+    const multiple = !!cue.selectedAssetIds, previous = cuePicks(cue);
+    const ids = !selectedAssetId ? [] : !multiple ? [selectedAssetId] :
+      previous.includes(selectedAssetId) ? previous.filter(x=>x!==selectedAssetId) : [...previous,selectedAssetId];
+    const next = cueChange(index, selection(ids,multiple,decision==='rejected'));
     if (next) void save(next);
   };
   const stop = () => { setError(''); player.stop(); };
@@ -161,10 +166,14 @@ export default function ReviewPanel({ snapshot, sessionId, selectedId, onSelect,
     {board && board.revision > draft.revision && <p role="alert" className="settings-error">New feedback was saved elsewhere. Reload and reconcile before saving.</p>}
     <details className="review-details"><summary>Review details</summary><label>Review title<input disabled={locked} value={draft.title} onChange={e => change({ ...draft, title: e.target.value })} /></label></details>
     {draft.cues.map((cue, index) => {
+      const picks = cuePicks(cue), multiple = !!cue.selectedAssetIds;
       const reference = assetsById.get(cue.referenceId ?? '');
       const revealed = !cue.comparisonId || !!shown[cue.comparisonId];
       return <section className="review-cue" key={index} aria-label={`Cue: ${cue.label}`}>
-        <div className="review-cue-heading"><div><p className="eyebrow">Cue {String(index + 1).padStart(2, '0')}</p><h2>{cue.label}</h2>{revealed && cue.brief && <p className="review-brief">{cue.brief}</p>}</div>{revealed && <span className={`review-decision decision-${cue.decision}`}>{cue.decision === 'selected' ? 'Selected' : cue.decision === 'rejected' ? 'All rejected' : 'Unreviewed'}</span>}</div>
+        <div className="review-cue-heading"><div><p className="eyebrow">Cue {String(index + 1).padStart(2, '0')}</p><h2>{cue.label}</h2>{revealed && cue.brief && <p className="review-brief">{cue.brief}</p>}</div>{revealed && <span className={`review-decision decision-${cue.decision}`}>{cue.decision === 'selected' ? (multiple ? picks.length+' selected' : 'Selected') : cue.decision === 'rejected' ? 'All rejected' : 'Unreviewed'}</span>}</div>
+        <label className="review-multiple"><input type="checkbox" disabled={locked||picks.length>1} checked={multiple}
+          onChange={e=>cueChange(index,selection(picks,e.target.checked,cue.decision==='rejected'))}/>
+          Keep multiple variations in selection order</label>
         <CueComparison key={cue.comparisonId ?? 'new'} board={draft} cue={cue} sessionId={sessionId} assets={snapshot.assets} locked={!!locked} dirty={dirty}
           change={patch=>cueChange(index,patch)} decide={id=>decide(index,id?'selected':'rejected',id)} notify={next=>{
             const current=draftRef.current;
@@ -182,13 +191,13 @@ export default function ReviewPanel({ snapshot, sessionId, selectedId, onSelect,
               </ReviewAudioCard>
             </div>}
             {cue.candidates.map((candidate, ci) => {
-              const asset = assetsById.get(candidate.assetId), picked = cue.decision === 'selected' && cue.selectedAssetId === candidate.assetId;
-              const remove = () => cueChange(index, { candidates: cue.candidates.filter((_, i) => i !== ci), ...(picked ? { decision: 'unreviewed' as const, selectedAssetId: null } : {}) });
+              const asset = assetsById.get(candidate.assetId), picked = picks.includes(candidate.assetId);
+              const remove = () => cueChange(index, { candidates: cue.candidates.filter((_, i) => i !== ci), ...(picked ? selection(picks.filter(id=>id!==candidate.assetId),multiple) : {}) });
               return <div className="playground-slot" key={candidate.assetId}>
                 <div className="slot-label"><span>Candidate {String(ci + 1).padStart(2, '0')}</span><button className="mini-button" aria-label={`Remove candidate ${ci + 1}`} disabled={locked} onClick={remove}><Icon name="close" /></button></div>
                 {asset ? <ReviewAudioCard player={player} reviewId={cardKey(cue,false)} onSelect={() => onSelectAsset(asset.id)} asset={asset} title={candidate.label} selected={picked} review={picked ? 'accepted' : cue.decision === 'rejected' ? 'rejected' : 'unreviewed'} onToggle={() => toggle(cue, asset.id)} onPlayFrom={from => void play(cue, asset.id, from)} disabled={busy} compact>
                   <CardControls locked={locked} name={asset.name} loop={!!loops[cardKey(cue,false)+asset.id]} onLoop={checked => loopToggle(cue, asset.id, checked)} gainDb={candidate.gainDb} onGain={gainDb => { gainChange(cue, asset.id, gainDb); cueChange(index, { candidates: cue.candidates.map((c, i) => i === ci ? { ...c, gainDb } : c) }); }} />
-                  <button className={`secondary-button review-pick ${picked ? 'review-pick-active' : ''}`} aria-pressed={picked} disabled={locked} onClick={() => decide(index, 'selected', asset.id)}><Icon name="check" /> {picked ? 'Selected for this cue' : 'Select this candidate'}</button>
+                  <button className={`secondary-button review-pick ${picked ? 'review-pick-active' : ''}`} aria-pressed={picked} disabled={locked} onClick={() => decide(index, 'selected', asset.id)}><Icon name="check" /> {multiple ? picked ? 'Kept · '+(picks.indexOf(asset.id)+1)+' · Remove pick' : 'Keep in set' : picked ? 'Selected for this cue' : 'Select this candidate'}</button>
                   <label className="review-candidate-notes">Candidate notes<textarea disabled={locked} value={candidate.notes} placeholder="What works? What needs changing?" onChange={e => cueChange(index, { candidates: cue.candidates.map((c, i) => i === ci ? { ...c, notes: e.target.value } : c) })} /></label>
                 </ReviewAudioCard> : <p role="alert">Candidate is unavailable. Remove it or reload the review.</p>}
               </div>;

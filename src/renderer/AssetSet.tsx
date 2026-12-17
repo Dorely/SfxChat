@@ -6,11 +6,11 @@ import { SourceChoice, type PanelProps } from './WorkshopControls';
 export interface SetProps extends PanelProps { jobs:WorkshopJob[]; active:boolean }
 export const assetName=(assets:Asset[],id:string)=>assets.find(x=>x.id===id)?.name??id.slice(0,8);
 
-export function AssetSet({assets,jobs,inspect,ids,change,selected}:Pick<SetProps,'assets'|'jobs'|'inspect'|'selected'> & {
-  ids:string[];change(next:string[]):void
+export function AssetSet({assets,jobs,inspect,ids,change,selected,limit=128,includeMidi=false}:Pick<SetProps,'assets'|'jobs'|'inspect'|'selected'> & {
+  ids:string[];change(next:string[]):void;limit?:number;includeMidi?:boolean
 }) {
   const [shortened,setShortened]=useState(false);
-  const available=new Map(assets.filter(a=>a.format!=='mid').map(a=>[a.id,a]));
+  const available=new Map(assets.filter(a=>includeMidi || a.format!=='mid').map(a=>[a.id,a]));
   const choices=jobs.filter(job=>job.assetIds.some(id=>available.has(id)));
   const collections=[...new Set(assets.flatMap(a=>a.collections))].sort();
   const move=(from:number,to:number)=>{
@@ -20,8 +20,8 @@ export function AssetSet({assets,jobs,inspect,ids,change,selected}:Pick<SetProps
   };
   const group=(items:string[])=>{
     const included=[...new Set(items)].filter(id=>available.has(id));
-    setShortened(included.length>128);
-    change(included.slice(0,128));
+    setShortened(included.length>limit);
+    change(included.slice(0,limit));
   };
   return <>
     <div className="wk-fields">
@@ -38,14 +38,14 @@ export function AssetSet({assets,jobs,inspect,ids,change,selected}:Pick<SetProps
       </select></label>
     </div>
     <div className="wk-fields">
-      <SourceChoice assets={assets.filter(a=>!ids.includes(a.id))} label="Add sound" empty="Choose a sound…" value="" change={id=>id && group([...ids,id])}/>
+      <SourceChoice includeMidi={includeMidi} assets={assets.filter(a=>!ids.includes(a.id))} label="Add sound" empty="Choose a sound…" value="" change={id=>id && group([...ids,id])}/>
     </div>
     <div className="wk-row">
-      <span className="wk-fill">{ids.length} / 128 sounds · in order</span>
-      {selected && available.has(selected) && !ids.includes(selected) && <button className="mini-button" disabled={ids.length>=128} onClick={()=>group([...ids,selected])}>Add selected</button>}
+      <span className="wk-fill">{ids.length} / {limit} sounds · in order</span>
+      {selected && available.has(selected) && !ids.includes(selected) && <button className="mini-button" disabled={ids.length>=limit} onClick={()=>group([...ids,selected])}>Add selected</button>}
       <button className="mini-button" disabled={!ids.length} onClick={()=>change([])}>Clear list</button>
     </div>
-    {shortened && ids.length===128 && <p role="status">Only the first 128 sounds fit in this set.</p>}
+    {shortened && ids.length===limit && <p role="status">Only the first {limit} sounds fit in this set.</p>}
     <div className="wk-scroll">{ids.map((id,i)=><div className="wk-row" key={i+'-'+id}>
       <span className="wk-fill">{i+1} · {assetName(assets,id)}</span>
       <button className="mini-button" onClick={()=>inspect(id)}>Inspect</button>

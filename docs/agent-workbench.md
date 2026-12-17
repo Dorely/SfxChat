@@ -311,15 +311,30 @@ changes, visibility loss, native hide/minimize, and explicit stop end playback.
 Playback status is renderer state, never evidence of hearing or approval. Model
 listening requires an audio-capable harness; the human's audition remains separate.
 
+To allow a set of variations on one cue, include `selectedAssetIds: []`
+when creating it. `review_choose` takes projectId, reviewId, expectedRevision,
+cueKey and the ordered assetIds. Each ID must belong to the cue. The first
+pick stays available as selectedAssetId. An empty set clears a choice.
+Set rejectAll with an empty set to reject the cue. Saved feedback is
+preserved and agent picks carry agent attribution.
+
+**Workshop → Delivery** and the `delivery_*` operations accept a list of
+assets, a review revision with optional cue keys or a completed job.
+Use `delivery_plan` before `delivery_export`. Wait for the job and use its
+ID with `delivery_verify`. See [delivery examples](../resources/skill/references/workshop.md#deliver-sounds)
+for profiles, reuse and audio sprites.
+
 The asset inspector offers original, PCM WAV, and Ogg Vorbis export. Cue packs export
-selected candidates under stable cue-key filenames. Destinations must be absolute;
+selected candidates under stable cue-key filenames. A set of two or more
+adds numbered suffixes such as `Step_01` and `Step_02`. Destinations must be absolute;
 missing parent folders are created. A cue pack directory must be new; a single-asset
 export refuses an existing file unless `overwrite: true`, which writes temporary files
 and renames them over the file and its sidecar (never over a directory). The native
 save dialog passes `overwrite` after the OS confirms replacing. Originals are hash checked. WAV is 16-bit PCM; Vorbis uses `oggQuality` 0–10 (oggenc `-q` scale, default 5; the app offers a quality menu),
 libvorbis 1.3.7 and libogg 1.3.6. Conversion retains sample rate and channel count,
 clips float values outside full scale for PCM16, and never applies preview gain.
-Conversion uses the existing 64 MiB source/decoded-float bounds. Vorbis currently
+Vorbis conversions write LOOPSTART and LOOPLENGTH for saved loops.
+These conversions have a 64 MiB source limit and a 192 MiB decoded limit. Vorbis currently
 supports mono/stereo, 8–192 kHz; other channel counts can use original or WAV.
 
 Individual exports include a JSON sidecar with source record, ancestry, original

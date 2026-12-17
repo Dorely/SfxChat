@@ -281,3 +281,51 @@ skipped, stolen and adjacentRepeats. Match applies a common loudness target
 inside the simulation only. The preview attenuates overload. Use
 `context_save` to remember a scenario and `context_render` for a separate
 stereo reference asset. No operation starts playback.
+
+## Deliver sounds
+
+For an ordered set of variations create a cue with `selectedAssetIds: []`.
+Use `review_choose` with projectId, reviewId, expectedRevision, cueKey and
+assetIds in preferred order. Empty clears. Add rejectAll true to reject all
+candidates. Keep independent user decisions and feedback intact. Your own
+choices are attributed to the agent. `export_review` numbers multi-pick
+cues and retains the original key for a single pick.
+
+Use `delivery_catalog` for starter profiles and filename tokens. Pass a
+profile inline or save it via `delivery_save` and use {id, revision}.
+Run `delivery_plan` with projectId and fields like these.
+
+```json
+{
+  "source": {"reviewId":"<review ID>","expectedRevision":3,"cues":["Step"]},
+  "profile": {
+    "name":"Forest", "layout":"both", "encoding":"wav24",
+    "sampleRate":48000, "channels":"stereo",
+    "pattern":"{cue}_{variant}", "gapMs":150
+  }
+}
+```
+
+Omit cues for all selected sounds. Other sources are {assetIds} in order
+or {jobId, includeStems}. Read filenames and warnings. For a sprite choose
+a fixed channel count and WAV or FLAC. The timing table uses exclusive end
+frames. Clip loop and marker positions are relative to that clip. Add its
+startFrame to locate them in the sprite. WAV uses exclusive loop end by
+default. Set waveEnd to inclusive for a reader that expects the final frame
+it should play. AAC and Vorbis timing describes the PCM before encoding.
+
+Level keep preserves the mix. For integer export, check for peaks above
+0 dBFS first. Peak or loudness normalization applies per file and can
+change the relative balance of stems. Original copies preserve library
+bytes. Use `export_source` to recover an acquired container.
+
+Pass the plan inputs plus a new absolute destination and requestId to
+`delivery_export`, wait with `workshop_wait` and check completion. Use
+`delivery_verify` with projectId, directory and the completed jobId.
+A check without jobId only compares the files to their own manifest.
+For the next export, `reuse: {directory, jobId}` copies matching files
+from that earlier local job after checking their hashes. It always
+writes into a fresh folder. Sprites are rebuilt.
+
+Check attribution, restrictions and usage before distribution. Manifests
+can contain recordings' metadata, review notes and provider prompts.

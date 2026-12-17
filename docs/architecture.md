@@ -2,7 +2,7 @@
 
 ## Runtime and ownership
 
-v0.5 uses Electron, React/TypeScript, electron-vite, and electron-builder with a
+SfxChat uses Electron, React/TypeScript, electron-vite, and electron-builder with a
 Windows x64 NSIS target and Linux x64 AppImage and .deb targets. Exact versions live in
 the lockfile. This document describes implementation; [verification](verification.md)
 records actual checks. [VISION](../VISION.md) remains product intent.
@@ -384,8 +384,8 @@ default); spec-literal tools that treat `dwEnd` as inclusive play one extra fram
 pass. `loopRegion` (media) reads the region from the edit record (version 1 loops
 repeat the whole file), PCM16 WAV exports carry the chunk too, and export manifests
 add `loop` with the frames, intro seconds and Godot guidance. Ogg Vorbis exports
-carry no loop metadata Godot reads, so the manifest gives the Loop Offset to set in
-Godot's Import dock.
+write LOOPSTART and LOOPLENGTH in sample frames. Readers vary, so the
+manifest also gives the Loop Offset for Godot's Import dock.
 
 An asset `loopPoint` (seconds; null end means the file end; `source` file or user)
 marks where an existing file repeats without re-rendering it, such as an imported
@@ -840,6 +840,33 @@ unresolved cues), feedback, source/ancestor records, hashes and conversion setti
 Failed packs report EXPORT_INCOMPLETE and retain an incomplete manifest. Windows reserved
 filenames are refused before pack creation. See [agent guide](agent-workbench.md) and
 [rebuild/provenance](research/agent-runtime.md).
+
+## Ordered picks and delivery
+
+An optional `selectedAssetIds` ordered set opts a cue into multiple picks.
+The first pick mirrors to the legacy single field. The review owner checks
+candidate membership, expected revision and status, and attributes changes
+to the entire sequence. The original pack exporter adds a numeric suffix
+only for cues with multiple picks.
+
+Delivery plans bind a saved profile revision or inline settings to a fixed
+selection. Queue submission snapshots the review and upstream asset records.
+The offline owner serializes conversion. Sample rates and channel counts
+are applied before optional normalization. Timing uses destination frames,
+exclusive ends and per-clip offsets. The WAV writer can subtract one from
+the stored loop end for inclusive readers. Sprite gaps stay digitally
+silent and each clip restarts its own seeded dither sequence. Sample-aligned
+sprites require a fixed channel count and a lossless codec. AAC and FLAC
+encoders receive only canonical PCM in a private temporary directory.
+The original option bypasses processing entirely.
+
+The queue records a manifest digest and counts without persisting export
+paths. Only a manifest matching a prior local job can supply reusable
+files. Each reused file must match the conversion fingerprint and its
+SHA-256. Previous destinations are never edited. Verification rejects
+unsafe paths, symlinks inside the package, size or digest changes and
+incomplete manifests. A check without a trusted receipt only establishes
+agreement with the supplied manifest.
 
 ## Diagnostics
 

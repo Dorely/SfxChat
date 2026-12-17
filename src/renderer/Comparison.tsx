@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Asset } from '../shared/types';
-import type { ReviewBoard, ReviewCue } from '../shared/workbench';
+import { cuePicks, type ReviewBoard, type ReviewCue } from '../shared/workbench';
 import type { Comparison, Recipe } from '../shared/listening';
 import { usePlayback, usePlayer } from './audition';
 import { workbench } from './workbench';
@@ -540,17 +540,17 @@ export function CueComparison({
             <div className="compare-row">
               {result.timeline.map(
                 (t) =>
-                  cue.candidates.some((c) => c.assetId === t.assetId) && (
+                  t.assetId && cue.candidates.some((c) => c.assetId === t.assetId) && (
                     <button
                       className="secondary-button"
                       key={t.label}
-                      aria-pressed={(revealed || madeDecision) && cue.selectedAssetId === t.assetId}
+                      aria-pressed={(revealed || madeDecision) && cuePicks(cue).includes(t.assetId)}
                       onClick={() => {
                         setMadeDecision(true);
                         decide(t.assetId);
                       }}
                     >
-                      {(revealed || madeDecision) && cue.selectedAssetId === t.assetId ? 'Kept' : 'Keep'} {t.label}
+                      {(revealed || madeDecision) && cuePicks(cue).includes(t.assetId) ? 'Kept' : 'Keep'} {t.label}
                     </button>
                   ),
               )}

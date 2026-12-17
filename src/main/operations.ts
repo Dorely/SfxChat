@@ -1,3 +1,6 @@
+import { selection } from '../shared/workbench';
+import { deliveryDefinitions } from '../shared/delivery';
+import { Delivery, type DeliveryCall } from './delivery';
 import { Families, batchDefinitions, type BatchCall } from './families';
 import { Designs, type DesignCall } from './designs';
 import { designDefinitions } from '../shared/design';
@@ -48,6 +51,7 @@ export const operationDefinitions = {
   ...workshopDefinitions,
   ...samplingDefinitions,
   ...processDefinitions,
+  ...deliveryDefinitions,
   ...designDefinitions,
   ...batchDefinitions,
   ...acquisitionDefinitions,
@@ -98,14 +102,19 @@ export const operationDefinitions = {
   review_create: { schema: obj({ ...project, content: boardInputSchema, open: z.boolean().default(true) }), description: 'Create a cue sheet and open it in the UI without autoplay. Use open:false while preparing a draft, then review_open when ready. Returns the saved review plus ui.status (opened, skipped, or failed). If opening fails, retry review_open with the returned ID, never recreate the saved sheet.' },
   review_get: { schema: obj(board), description: 'Read a review revision, selections, rejected cues and notes.' },
   review_history: { schema: obj(board), description: 'Inspect saved review revisions and decision/feedback attribution.' },
+  review_choose: {
+    schema: obj({ ...board, expectedRevision:z.number().int().positive(),cueKey:z.string().min(1).max(80),
+      assetIds:z.array(idSchema).max(128),rejectAll:z.boolean().default(false),multiple:z.boolean().optional() }),
+    description: 'Atomically replace just the ordered picks for one cue, preserving notes. Empty clears the decision, or use rejectAll with an empty array. Agent decisions are attributed to the agent.'
+  },
   review_update: { schema: obj({ ...board, expectedRevision: z.number().int().positive(), content: boardInputSchema }), description: 'Save review content only if its revision still matches. Reconcile conflicts with current feedback.' },
   review_complete: { schema: obj({ ...board, expectedRevision: z.number().int().positive(), content: boardInputSchema.optional() }), description: 'Save optional final content and mark the review completed/archived atomically. Locks edits until explicitly reopened. Unreviewed cues are allowed; completion does not imply acceptance. Records agent or user attribution.' },
   review_reopen: { schema: obj({ ...board, expectedRevision: z.number().int().positive() }), description: 'Explicitly restore a completed review to active and editable, preserving completion history.' },
   review_wait: { schema: obj({ ...board, afterRevision: z.number().int().min(0).optional(), until: z.enum(['change', 'completed']).default('change'), from: z.enum(['user', 'any']).default('user'), wait: z.number().int().min(0).max(1800).default(50) }), description: 'Block until the user acts on a review: a saved draft, a cue decision or note, Done (completion), or reopening (from any includes agents). until completed waits for the review to be completed. Returns the saved revisions after afterRevision (default: now) as events with origin, kind and changed cue keys, the review as it is now, a cursor to pass as afterRevision next time, and timedOut. wait is seconds (default 50, under common client tool timeouts; raise it only when your client allows longer calls). Completion does not imply all cues were accepted. For one streaming connection run sfxchat watch-review.' },
   review_open: { schema: obj(board), description: 'Show and focus this review in SfxChat without autoplay.' },
   playback_status: { schema: obj(production), description: 'Read actual renderer playback status. Does not imply listening approval.' },
-  export_asset: { schema: obj({ ...project, id: assetId, ...exportFields, overwrite: z.boolean().default(false).describe('Replace an existing file and its .json manifest (never a directory). Default false refuses existing files.') }), description: 'Export an original, PCM WAV or Ogg Vorbis plus a .json provenance manifest, creating missing parent folders. Loop renders record their loop points and Godot import guidance. Refuses existing files unless overwrite is true. id may be a full ID, a unique 8+ character prefix, or an exact name.' },
-  export_review: { schema: obj({ ...board, expectedRevision: z.number().int().positive(), ...exportFields }), description: 'Export selected cues and a manifest of choices, unresolved cues, feedback and provenance into a new directory (missing parent folders are created).' }
+  export_asset: { schema: obj({ ...project, id: assetId, ...exportFields, overwrite: z.boolean().default(false).describe('Replace an existing file and its .json manifest (never a directory). Default false refuses existing files.') }), description: 'Export an original, PCM WAV or Ogg Vorbis plus a .json provenance manifest, creating missing parent folders. WAV writes smpl and Vorbis writes LOOPSTART/LOOPLENGTH for saved loops. See delivery_export for more encodings and sprites. Refuses existing files unless overwrite is true. id may be a full ID, a unique 8+ character prefix, or an exact name.' },
+  export_review: { schema: obj({ ...board, expectedRevision: z.number().int().positive(), ...exportFields }), description: 'Export single picks by cue key or multiple picks as numbered variations and a manifest of choices, unresolved cues, feedback and provenance into a new directory (missing parent folders are created).' }
 };
 export type OperationName = keyof typeof operationDefinitions;
 export type OperationArgs<N extends OperationName> = z.infer<(typeof operationDefinitions)[N]['schema']>;
@@ -121,6 +130,7 @@ export class Operations {
   private stopped = false;
   readonly arrangements: Arrangements;
   readonly offline = new Offline();
+  readonly delivery: Delivery;
   readonly families: Families;
   readonly designs: Designs;
   readonly processing: Processing;
@@ -134,6 +144,7 @@ export class Operations {
     this.sampling = new Sampling(service,this.workshop,this.arrangements);
     this.processing = new Processing(service,this.sampling.docs,this.workshop,this.offline);
     this.designs = new Designs(service,this.sampling.docs,this.processing,this.workshop,this.offline);
+    this.delivery = new Delivery(service,this.sampling.docs,this.workshop,this.offline,{vorbis:exporter.encoder,media:service.media.codec});
     this.families = new Families(service,this.sampling.docs,this.designs,this.workshop,this.offline);
   }
   async close() { this.stopped = true; await Promise.allSettled([this.offline.close(), this.recordings.discard(), this.workshop.close(), ...this.pending]); await this.arrangements.close(); }
@@ -169,14 +180,17 @@ export class Operations {
       if (!matches.length) throw new WorkbenchError('NOT_FOUND', `No asset in this project matches “${text}”. Use a full asset ID, a unique ID prefix of at least 8 characters, or an exact asset name (search_assets lists them).`);
       throw new WorkbenchError('AMBIGUOUS_ASSET', `“${text}” matches ${matches.length} assets; use a full ID: ${matches.slice(0, 6).map(a => `${a.id} (${a.name})`).join(', ')}.`);
     };
+    if ((name === 'delivery_plan' || name === 'delivery_export') && Array.isArray(input.source?.assetIds))
+      return { ...input, source:{ ...input.source,assetIds:input.source.assetIds.map(resolve) } };
     if (name === 'audio_compare' && Array.isArray(input.items)) return { ...input, ...(input.background && {background:{ ...input.background, assetId:resolve(input.background.assetId) }}), items: input.items.map((i: any) => i && { ...i, assetId: resolve(i.assetId) }) };
     if (ASSET_ID_OPERATIONS.has(name)) return { ...input, id: resolve(input.id) };
-    if ((name === 'set_playground' || name === 'audio_check') && Array.isArray(input.assetIds)) return { ...input, assetIds: input.assetIds.map(resolve) };
+    if ((name === 'set_playground' || name === 'audio_check' || name === 'review_choose') && Array.isArray(input.assetIds)) return { ...input, assetIds: input.assetIds.map(resolve) };
     if ((name === 'review_create' || name === 'review_update' || name === 'review_complete') && input.content && typeof input.content === 'object' && Array.isArray(input.content.cues)) {
       const cue = (c: any) => !c || typeof c !== 'object' ? c : {
         ...c,
         ...(Array.isArray(c.candidates) ? { candidates: c.candidates.map((k: any) => k && typeof k === 'object' ? { ...k, assetId: resolve(k.assetId) } : k) } : {}),
         ...(c.referenceId != null ? { referenceId: resolve(c.referenceId) } : {}),
+        ...(Array.isArray(c.selectedAssetIds) ? { selectedAssetIds: c.selectedAssetIds.map(resolve) } : {}),
         ...(c.selectedAssetId != null ? { selectedAssetId: resolve(c.selectedAssetId) } : {})
       };
       return { ...input, content: { ...input.content, cues: input.content.cues.map(cue) } };
@@ -198,6 +212,7 @@ export class Operations {
     const s = this.service, store = s.store;
     if (a.projectId) store.project(a.projectId);
     if (a.sessionId && store.conversation(a.sessionId).projectId !== a.projectId) throw new WorkbenchError('NOT_FOUND', 'Session not found in project.');
+    if (Object.hasOwn(deliveryDefinitions,name)) return this.delivery.call(origin,...[name,a] as DeliveryCall);
     if (Object.hasOwn(batchDefinitions,name)) return this.families.call(origin,...[name,a] as BatchCall);
     if (Object.hasOwn(designDefinitions,name)) return this.designs.call(origin,...[name,a] as DesignCall);
     if (Object.hasOwn(processDefinitions,name)) return this.processing.call(origin,...[name,a] as ProcessCall);
@@ -329,6 +344,17 @@ export class Operations {
         } catch (error) {
           return { ...created, ui: { status: 'failed', code: error instanceof WorkbenchError ? error.code : 'UI_FAILED', message: error instanceof Error ? error.message : 'Could not open review.' } };
         }
+      }
+      case 'review_choose': {
+        const current = review();
+        const cue = current.cues.find(c=>c.key===a.cueKey);
+        if (!cue) throw new WorkbenchError('NOT_FOUND','No such cue in this review.');
+        if ((a.rejectAll && a.assetIds.length) || (a.multiple===false && a.assetIds.length>1))
+          throw new WorkbenchError('INVALID_ARGUMENTS','Check the selection mode and candidate count.');
+        const multiple = a.multiple ?? (cue.selectedAssetIds !== undefined || a.assetIds.length>1);
+        const content = boardInputSchema.parse({title:current.title,cues:current.cues.map(c=>c===cue ?
+          {...c,...selection(a.assetIds,multiple,a.rejectAll)} : c)});
+        return store.saveReview(a.projectId,content,origin,a.reviewId,a.expectedRevision);
       }
       case 'review_update': review(); return store.saveReview(a.projectId, a.content, origin, a.reviewId, a.expectedRevision);
       case 'review_complete': review(); return store.saveReview(a.projectId, a.content, origin, a.reviewId, a.expectedRevision, 'completed');

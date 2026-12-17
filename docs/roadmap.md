@@ -15,7 +15,8 @@ belongs to the external agent's host. Exports stay engine-neutral.
 6. Shipped in v0.10 — Seeded event generators, additional synthesis, materials and modulation.
 7. Shipped in v0.11 — Spectral restoration, cross-synthesis, granular controls and spatial processing.
 8. Families, technical checks and contextual simulations shipped in v0.12.
-   Multiple selections per cue and delivery profiles follow.
+   Multi-pick review, delivery profiles, embedded markers, Vorbis loops,
+   sprites and verified repeat exports shipped in v0.13.
 
 ## Earlier music and editing roadmap
 
@@ -128,6 +129,8 @@ phase adds the sampling workflow around that.
   establishes rights to generated media, so provenance travels with the sample.
 
 ### 4. Loop delivery
+
+Shipped, including Vorbis comments in v0.13.
 
 Store loop points on an asset without cutting it (intro-then-loop). Export WAV with
 a `smpl` loop and Ogg Vorbis with loop comments; verify conventions against official

@@ -1,5 +1,17 @@
 # Source provenance
 
+## Export formats (2026-12-17)
+
+See the [RIFF specification, pp. 61–63](https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/WAVE/Docs/riffmci.pdf)
+for cue points and associated labels, and the [Godot 4.3 WAV importer](https://github.com/godotengine/godot/blob/4.3/editor/import/resource_importer_wav.cpp)
+for loop interpretation. The [Vorbis comment format](https://xiph.org/vorbis/doc/v-comment.html)
+permits application-defined fields. LOOPSTART and LOOPLENGTH use frames,
+following the convention in the [RPG Maker MV reader](https://github.com/rpgtkoolmv/corescript/blob/master/js/rpg_core/WebAudio.js).
+The local FLAC and AAC paths use the existing FFmpeg build. See
+[codecs](https://www.ffmpeg.org/ffmpeg-codecs.html) and
+[containers](https://www.ffmpeg.org/ffmpeg-formats.html).
+No new third-party binaries or dependencies were added.
+
 ## Restoration and stereo effects (2026-12-17)
 
 Original TypeScript implementations. References for the underlying methods
