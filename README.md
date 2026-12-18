@@ -28,6 +28,20 @@ on Linux needs a running Secret Service keyring such as GNOME Keyring or
 KWallet; without one, SfxChat reports secure storage as unavailable instead of storing
 secrets in plain text.
 
+## Take an editable sound to another project
+
+In **Workshop → Recipes**, choose a saved design, family, sample, pool,
+processing chain, audition scenario, delivery profile or library sounds.
+**List dependencies** shows the revisions and media that travel with them.
+The export includes full source files, original containers, notes and
+prompts. Check privacy, credits and usage permissions before sharing it.
+
+To load a trusted recipe, choose its unpacked folder containing
+`recipe.json`. Use **Inspect and verify**, then **Import recipe**.
+Open the new items in the corresponding Workshop tabs. Each included
+revision gets its own editable copy. Imported sounds start unreviewed.
+[CLI workflow](resources/skill/references/workshop.md#move-an-editable-recipe)
+
 ## Export a set of sounds
 
 In Playground, enable **Keep multiple variations in selection order** on

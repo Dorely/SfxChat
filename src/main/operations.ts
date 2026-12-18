@@ -1,4 +1,6 @@
 import { selection } from '../shared/workbench';
+import { recipeDefinitions } from '../shared/recipe';
+import { Recipes, type RecipeCall } from './recipes';
 import { deliveryDefinitions } from '../shared/delivery';
 import { Delivery, type DeliveryCall } from './delivery';
 import { Families, batchDefinitions, type BatchCall } from './families';
@@ -51,6 +53,7 @@ export const operationDefinitions = {
   ...workshopDefinitions,
   ...samplingDefinitions,
   ...processDefinitions,
+  ...recipeDefinitions,
   ...deliveryDefinitions,
   ...designDefinitions,
   ...batchDefinitions,
@@ -130,6 +133,7 @@ export class Operations {
   private stopped = false;
   readonly arrangements: Arrangements;
   readonly offline = new Offline();
+  readonly recipes: Recipes;
   readonly delivery: Delivery;
   readonly families: Families;
   readonly designs: Designs;
@@ -146,6 +150,7 @@ export class Operations {
     this.designs = new Designs(service,this.sampling.docs,this.processing,this.workshop,this.offline);
     this.delivery = new Delivery(service,this.sampling.docs,this.workshop,this.offline,{vorbis:exporter.encoder,media:service.media.codec});
     this.families = new Families(service,this.sampling.docs,this.designs,this.workshop,this.offline);
+    this.recipes = new Recipes({ service,sampling:this.sampling,processing:this.processing,designs:this.designs,families:this.families },this.workshop);
   }
   async close() { this.stopped = true; await Promise.allSettled([this.offline.close(), this.recordings.discard(), this.workshop.close(), ...this.pending]); await this.arrangements.close(); }
   call(name: string, raw: unknown, origin: 'user' | 'agent' = 'agent'): Promise<unknown> {
@@ -184,7 +189,7 @@ export class Operations {
       return { ...input, source:{ ...input.source,assetIds:input.source.assetIds.map(resolve) } };
     if (name === 'audio_compare' && Array.isArray(input.items)) return { ...input, ...(input.background && {background:{ ...input.background, assetId:resolve(input.background.assetId) }}), items: input.items.map((i: any) => i && { ...i, assetId: resolve(i.assetId) }) };
     if (ASSET_ID_OPERATIONS.has(name)) return { ...input, id: resolve(input.id) };
-    if ((name === 'set_playground' || name === 'audio_check' || name === 'review_choose') && Array.isArray(input.assetIds)) return { ...input, assetIds: input.assetIds.map(resolve) };
+    if ((name === 'recipe_plan' || name === 'recipe_export' || name === 'set_playground' || name === 'audio_check' || name === 'review_choose') && Array.isArray(input.assetIds)) return { ...input, assetIds: input.assetIds.map(resolve) };
     if ((name === 'review_create' || name === 'review_update' || name === 'review_complete') && input.content && typeof input.content === 'object' && Array.isArray(input.content.cues)) {
       const cue = (c: any) => !c || typeof c !== 'object' ? c : {
         ...c,
@@ -212,6 +217,7 @@ export class Operations {
     const s = this.service, store = s.store;
     if (a.projectId) store.project(a.projectId);
     if (a.sessionId && store.conversation(a.sessionId).projectId !== a.projectId) throw new WorkbenchError('NOT_FOUND', 'Session not found in project.');
+    if (Object.hasOwn(recipeDefinitions,name)) return this.recipes.call(origin,...[name,a] as RecipeCall);
     if (Object.hasOwn(deliveryDefinitions,name)) return this.delivery.call(origin,...[name,a] as DeliveryCall);
     if (Object.hasOwn(batchDefinitions,name)) return this.families.call(origin,...[name,a] as BatchCall);
     if (Object.hasOwn(designDefinitions,name)) return this.designs.call(origin,...[name,a] as DesignCall);

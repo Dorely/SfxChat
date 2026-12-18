@@ -3,6 +3,7 @@ import type { Asset, Snapshot } from '../shared/types';
 import type { Attribution, RecordingRequest } from '../shared/acquisition';
 import { isBusy, type WorkshopJob } from '../shared/workshop';
 import { workbench, message, split } from './workbench';
+import Recipes from './Recipes';
 import Delivery from './Delivery';
 import Families from './Families';
 import AuditionSets from './AuditionSets';
@@ -13,8 +14,8 @@ import Pools from './Pools';
 import Recorder from './Recorder';
 import './workshop.css';
 
-type Page = 'Record' | 'Import' | 'Samples' | 'Pools' | 'Process' | 'Design' | 'Families' | 'Audition' | 'Delivery' | 'Jobs';
-const pages: Page[] = ['Record', 'Import', 'Samples', 'Pools', 'Process', 'Design', 'Families', 'Audition', 'Delivery', 'Jobs'];
+type Page = 'Record' | 'Import' | 'Samples' | 'Pools' | 'Process' | 'Design' | 'Families' | 'Audition' | 'Delivery' | 'Recipes' | 'Jobs';
+const pages: Page[] = ['Record', 'Import', 'Samples', 'Pools', 'Process', 'Design', 'Families', 'Audition', 'Delivery', 'Recipes', 'Jobs'];
 export interface WorkshopProps {
   snapshot: Snapshot;
   selected?: string;
@@ -124,6 +125,8 @@ export function Jobs({ projectId, jobs, inspect, children }: { projectId: string
         {isBusy(job) && <><progress max={1} value={job.progress} /><button className="secondary-button" onClick={() => void workbench('workshop_cancel', { projectId, jobId: job.id }).catch(e => setError(message(e)))}>Cancel</button></>}
       </div>
       {job.operation==='delivery_export' && job.result && <p>{Number(job.result.clips)} clips · {Number(job.result.files)} files · {Number(job.result.reused)} reused · {(Number(job.result.bytes)/1048576).toFixed(2)} MiB</p>}
+      {job.operation==='recipe_export' && job.result && <p>{Number(job.result.documents)} revisions · {Number(job.result.files)} files · {(Number(job.result.bytes)/1048576).toFixed(2)} MiB</p>}
+      {job.operation==='recipe_import' && job.result && Array.isArray(job.result.documents) && <p>{job.result.documents.length} editable revisions · {job.assetIds.length} included sounds</p>}
       {job.error && <p role="alert">{job.error}</p>}
       {job.notes.map((note,i) => <p key={i}>{note}</p>)}
       <div className="wk-row">{job.assetIds.map((id,i) => <button className="mini-button" key={id} onClick={() => inspect(id)}>Inspect {i + 1}</button>)}</div>
@@ -171,6 +174,7 @@ export default function Workshop(props: WorkshopProps) {
     <div hidden={page!=='Families'}><Families key={projectId} {...panel} active={page==='Families'}/></div>
     <div hidden={page!=='Audition'}><AuditionSets key={projectId} {...panel} jobs={jobs} active={page==='Audition'}/></div>
     <div hidden={page!=='Delivery'}><Delivery key={projectId} {...panel} jobs={jobs} reviews={snapshot.reviews} active={page==='Delivery'}/></div>
+    <div hidden={page!=='Recipes'}><Recipes key={projectId} {...panel} jobs={jobs} active={page==='Recipes'}/></div>
     {page === 'Jobs' && <Jobs projectId={projectId} jobs={jobs} inspect={inspect} />}
   </section>;
 }

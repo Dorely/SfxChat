@@ -34,6 +34,7 @@ export function inputsOf(asset:Asset) {
   const ids=new Set(Object.keys({
     ...asset.designRender?.hashes,...asset.processRender?.hashes,...asset.contextRender?.hashes,...asset.arrangementRender?.sourceHashes
   }));
+  for(const id of asset.recipeSource?.inputs??[]) ids.add(id);
   if(asset.parentId) ids.add(asset.parentId);
   if(asset.sampleRender && !asset.vaultSource) ids.add(asset.sampleRender.content.assetId);
   return ids;
@@ -56,9 +57,10 @@ export function sourceWarnings(assets:Iterable<Asset>) {
   for(const item of assets) {
     for(const a of [item,...item.vaultSource?.lineage??[]]) {
       const usage=a.acquisition?.attribution.usage;
+      const origin=a.recipeSource?.priorSource??a.source;
       if(usage==='reference') warnings.add('Reference only · '+a.name);
-      if(usage==='unknown'||(!usage && a.source==='imported' && !a.vaultSource)) warnings.add('Confirm usage · '+a.name);
-      if(a.source==='generated') warnings.add('Check provider terms · '+a.name);
+      if(usage==='unknown'||(!usage && origin==='imported' && !a.vaultSource)) warnings.add('Confirm usage · '+a.name);
+      if(origin==='generated') warnings.add('Check provider terms · '+a.name);
     }
   }
   return [...warnings];

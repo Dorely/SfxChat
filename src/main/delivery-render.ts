@@ -16,6 +16,7 @@ export interface Timing {
   sprite?:{startFrame:number;endFrame:number;startSeconds:number;endSeconds:number};
 }
 function markers(asset:Asset) {
+  if(asset.recipeSource) return asset.recipeSource.markers;
   const marks:Marker[]=[];
   const region=asset.sampleRender?.content;
   if(region) for(const m of region.markers) marks.push({name:m.name,frame:region.reverse?region.endFrame-1-m.frame:m.frame-region.startFrame});

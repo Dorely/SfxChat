@@ -4,7 +4,7 @@ import { contextDefinitions, type Context, type ContextRender } from '../shared/
 import type { Design, DocRef } from '../shared/design';
 import type { Designs } from './designs';
 import { asPin } from './design-plan';
-import { type Documents, type Origin } from './documents';
+import { type Documents, type Identity, type Origin } from './documents';
 import { floatWav } from './audio';
 import { loopRegion } from './media';
 import { Offline, RenderSources, renderOffline } from './offline';
@@ -59,14 +59,19 @@ export class Families {
     return {context,preset:saved && asPin(saved)};
   }
 
+  saveFamily(scope:Identity,input:Family,origin:Origin) {
+    const {family,plan}=this.plan(scope.projectId,input,0);
+    return this.docs.save(scope,'family',{...family,design:plan.design},origin);
+  }
+  saveContext(scope:Identity,input:Context,origin:Origin) {
+    return this.docs.save(scope,'context',this.scenario(scope.projectId,input).context,origin);
+  }
+
   async call(origin:Origin,...[name,a]:BatchCall) {
     const {projectId}=a;
     switch(name) {
       case 'family_plan':return this.plan(projectId,a.family,a.generation,a.indices).plan;
-      case 'family_save':{
-        const {family,plan}=this.plan(projectId,a.family,0);
-        return this.docs.save(a,'family',{...family,design:plan.design},origin);
-      }
+      case 'family_save':return this.saveFamily(a,a.family,origin);
       case 'family_render':{
         const {family,plan}=this.plan(projectId,a.family,a.generation,a.indices);
         return this.workshop.submit(name,'Variations · '+family.name,a,async job=>{
@@ -84,7 +89,7 @@ export class Families {
         });
       }
       case 'audio_check':return this.check(projectId,a.assetIds,a.rules);
-      case 'context_save':return this.docs.save(a,'context',this.scenario(projectId,a.context).context,origin);
+      case 'context_save':return this.saveContext(a,a.context,origin);
       case 'context_preview':return this.listen(projectId,this.scenario(projectId,a.context),a.stereo);
       case 'context_render':{
         const scene=this.scenario(projectId,a.context);

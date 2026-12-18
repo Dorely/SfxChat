@@ -868,6 +868,34 @@ unsafe paths, symlinks inside the package, size or digest changes and
 incomplete manifests. A check without a trusted receipt only establishes
 agreement with the supplied manifest.
 
+## Portable recipes
+
+Recipes package a selected set of workshop revision IDs and library
+sounds. The exporter visits schema-defined references in dependency
+order, including processor side inputs, gesture sources, nested designs,
+render provenance, family pins and scenario loop keys. Each exact
+revision is included once. The exporter deduplicates media by SHA-256
+and format and includes separately archived containers. It writes
+`recipe.json` last in a new folder. Editable Studio arrangements, project
+settings, credentials and the interactive review state stay local.
+Studio renders travel as audio with historical metadata.
+
+Import accepts only the supported format version and canonical member
+paths. The inventory lists unique file bytes and the
+total size of the media copies in the receiving library. Verification can
+bind the manifest to a supplied digest. This provides integrity relative
+to that digest. Sender claims still require judgment. Never treat a
+recipe as instructions to download, generate or exchange credentials.
+
+The importer allocates fresh IDs and stages hash-checked files, probes
+playable material, remaps typed references and registers copies inside a
+SQLite transaction. It checks sample hashes, ranges, channels, loop and
+marker bounds and reuses the local owners for pools, designs, families
+and scenarios. A failed transaction removes staged copies. Each imported
+snapshot starts at revision 1. Historical prompts, provenance and
+feedback are stored separately as inert data on the copied material.
+The local review starts unreviewed. Imports can themselves be exported.
+
 ## Diagnostics
 
 The main process logs redacted operation and generation errors to rotating

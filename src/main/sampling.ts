@@ -8,7 +8,7 @@ import type { Asset } from '../shared/types';
 import type { Arrangements } from './arrangements';
 import { floatWav } from './audio';
 import { Discovery } from './discovery';
-import { Documents, type Origin } from './documents';
+import { Documents, type Identity, type Origin } from './documents';
 import { PoolCursor } from './pools';
 import { chop, pinSource, readMaterial, resolveRegion } from './regions';
 import { Vault } from './vault';
@@ -29,6 +29,15 @@ export class Sampling {
     this.discovery = new Discovery(service);
     this.vault = new Vault(service,this.docs);
   }
+  savePool(scope:Identity,pool:Pool,origin:Origin) {
+    for (const item of pool.items) {
+      if (item.low > item.high) throw new Error('The lower velocity bound must not exceed the upper bound.');
+      item.source = pinSource(this.docs,this.service,scope.projectId,item.source);
+    }
+    if (!pool.items.some(item => item.weight)) throw new Error('Enable at least one pool member.');
+    return this.docs.save(scope,'pool',pool,origin);
+  }
+
   async call(origin: Origin, ...[name,a]: SamplingCall) {
     const { store, media } = this.service;
     const { docs, workshop } = this;
@@ -88,15 +97,7 @@ export class Sampling {
         if (a.type === 'pads' && sources.length+a.firstPitch > 128) throw new Error('Pad pitches would exceed 127. Choose fewer samples or lower firstPitch.');
         return workshop.submit(name,'Studio instrument · ' + record.name,a,job => this.instrument(a,origin,job,sources,record.name));
       }
-      case 'pool_save': {
-        const pool = a.pool;
-        for (const item of pool.items) {
-          if (item.low > item.high) throw new Error('The lower velocity bound must not exceed the upper bound.');
-          item.source = pinSource(docs,this.service,a.projectId,item.source);
-        }
-        if (!pool.items.some(item => item.weight)) throw new Error('Enable at least one pool member.');
-        return docs.save(a,'pool',pool,origin);
-      }
+      case 'pool_save': return this.savePool(a,a.pool,origin);
       case 'pool_draw': {
         const pool = docs.get<Pool>(a.projectId,a.pool.id,a.pool.revision,'pool');
         const cursor = new PoolCursor(pool.content,a.seed);

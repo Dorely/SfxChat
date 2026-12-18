@@ -17,6 +17,7 @@ belongs to the external agent's host. Exports stay engine-neutral.
 8. Families, technical checks and contextual simulations shipped in v0.12.
    Multi-pick review, delivery profiles, embedded markers, Vorbis loops,
    sprites and verified repeat exports shipped in v0.13.
+9. Shipped in v0.14 — Portable workshop revisions, source media and provenance, verified import and project-local relinking.
 
 ## Earlier music and editing roadmap
 

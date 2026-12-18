@@ -25,7 +25,7 @@ export function useAction() {
   const status = error ? <p role="alert">{error}</p> : busy || notice ? <p role="status">{busy ? 'Working…' : notice}</p> : null;
   return { busy, run, status, setNotice };
 }
-export function useDocuments(projectId: string, kind: DocKind, archived = false, query = '') {
+export function useDocuments(projectId: string, kind?: DocKind, archived = false, query = '') {
   const [list, setList] = useState<DocumentHeading[]>([]);
   const [error, setError] = useState('');
   useEffect(() => {

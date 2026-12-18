@@ -12,6 +12,7 @@ export interface Conversation {
   titleSource?: TitleSource;
 }
 export interface Asset {
+  recipeSource?: import('./recipe').RecipeSource;
   acquisition?: import('./acquisition').Acquisition;
   familyMember?: import('./families').FamilyMember;
   contextRender?: import('./context').ContextRender;
@@ -246,7 +247,7 @@ export interface SettingsStatus { elevenLabsReady: boolean; geminiReady: boolean
 export interface Snapshot { projects: Project[]; activeProjectId: string; conversations: Conversation[]; assets: Asset[]; jobs: Job[]; playground: Record<string, string[]>; settings: SettingsStatus; reviews: ReviewBoard[] }
 export interface AssetPatch { name?: string; description?: string; tags?: string[]; collections?: string[]; review?: Review; feedback?: string; loopPoint?: { startSeconds: number; endSeconds?: number | null } | null }
 /** A validated patch as stored; a loop point gains its source. */
-export type AssetUpdate = Omit<AssetPatch, 'loopPoint'> & { loopPoint?: AssetLoopPoint | null; acquisition?: Asset['acquisition'] }
+export type AssetUpdate = Omit<AssetPatch, 'loopPoint'> & { loopPoint?: AssetLoopPoint | null; acquisition?: Asset['acquisition']; recipeSource?: Asset['recipeSource'] }
 export interface SfxApi {
   readonly hostMode: 'desktop' | 'browser';
   mediaUrl(path: string): string;

@@ -7,6 +7,9 @@ is recorded in [verification](docs/verification.md).
 
 | Path | Ownership |
 | --- | --- |
+| [src/shared/recipe.ts](src/shared/recipe.ts), [src/renderer/Recipes.tsx](src/renderer/Recipes.tsx) | Recipe operations, inventory and editable transfer UI with historical asset details. |
+| [src/main/recipes.ts](src/main/recipes.ts), [recipe-pack.ts](src/main/recipe-pack.ts) | Collect revisions and materials, validate manifests, export and inspect recipes. |
+| [src/main/recipe-links.ts](src/main/recipe-links.ts), [recipe-import.ts](src/main/recipe-import.ts) | Typed dependency traversal, verified material staging, fresh project IDs and transactional registration. |
 | [src/shared/delivery.ts](src/shared/delivery.ts), [src/renderer/Delivery.tsx](src/renderer/Delivery.tsx) | Export contracts, starter profiles, plan, write, reuse and verify controls. |
 | [src/main/delivery.ts](src/main/delivery.ts), [delivery-plan.ts](src/main/delivery-plan.ts) | Ordered review, job and asset selections, filenames, provenance, reuse and receipts. |
 | [src/main/delivery-render.ts](src/main/delivery-render.ts), [encode.ts](src/main/encode.ts) | Offline conversion, sprite frames, RIFF labels and loops, Vorbis, FLAC and AAC. |

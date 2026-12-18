@@ -6,6 +6,14 @@ installation, API key arguments, daemon, or remote service is required. The desk
 starts on demand and stays open when clients disconnect; closing it cancels active
 provider transport with the existing uncertain-outcome rules.
 
+## Portable workshop recipes
+
+Use `recipe_plan` to inspect full dependencies, `recipe_export` to
+create an editable package, `recipe_inspect` to check it and
+`recipe_import` to create new revisions in a target project. Export and
+import use the local queue. Read the [transfer workflow](../resources/skill/references/workshop.md#move-an-editable-recipe)
+for what is copied, verification and the returned ID mapping.
+
 ## Install
 
 Install the unsigned Windows installer and open a new terminal for the user PATH update,

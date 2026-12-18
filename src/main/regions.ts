@@ -30,16 +30,20 @@ async function crossing(source: FrameSource, frame: number, radius: number) {
   }
   return best;
 }
+export function validateRegion(channels:number,raw:RegionSpec,first:number,last:number) {
+  if (first >= last) throw new Error('Snapping removed this sample. Choose a smaller snap radius.');
+  if (raw.markers.some(m => m.frame < first || m.frame >= last)) throw new Error('A marker falls outside the region.');
+  if (raw.loop && (raw.loop.startFrame < first || raw.loop.endFrame > last || raw.loop.startFrame >= raw.loop.endFrame)) throw new Error('The sustain loop must lie inside this sample.');
+  if ((raw.channel === 'right' || raw.channel === 'side') && channels < 2) throw new Error('Choose a stereo source for right or side.');
+}
+
 export async function resolveRegion(source: FrameSource, asset: Asset, raw: RegionSpec, origin: Origin): Promise<Region> {
   const { start, end } = bounds(source,raw), rate = source.sampleRate;
   const frames = (ms: number) => Math.round(ms * rate / 1000);
   const radius = frames(raw.snapMs);
   const first = await crossing(source,Math.max(0,start-frames(raw.preMs)),radius);
   const last = await crossing(source,Math.min(source.frames,end+frames(raw.postMs)),radius);
-  if (first >= last) throw new Error('Snapping removed this sample. Choose a smaller snap radius.');
-  if (raw.markers.some(m => m.frame < first || m.frame >= last)) throw new Error('A marker falls outside the region.');
-  if (raw.loop && (raw.loop.startFrame < first || raw.loop.endFrame > last || raw.loop.startFrame >= raw.loop.endFrame)) throw new Error('The sustain loop must lie inside this sample.');
-  if ((raw.channel === 'right' || raw.channel === 'side') && source.channels < 2) throw new Error('Choose a stereo source for right or side.');
+  validateRegion(source.channels,raw,first,last);
   const block = Math.min(last-first, Math.round(rate * 0.25));
   const anchor = raw.loop?.startFrame ?? raw.markers.find(m => m.role === 'sustain')?.frame ?? first + Math.floor((last-first)*0.25);
   const from = clamp(anchor-Math.floor(block/2), first, last-block);

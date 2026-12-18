@@ -1,3 +1,25 @@
+# Portable recipes v0.14.0 (2026-12-17)
+
+- Ran typecheck and production builds on Windows and Ubuntu WSL. Checked
+  Windows CLI help. Used the real WSL CLI and browser development host
+  in two separate workshop projects.
+- Exported Bramble with 18 editable revisions and 11 sounds. Verified
+  hashes and imported it into the other project. Rendering the eight
+  family slots and the walk there gave the same nine original WAV hashes.
+  In the browser, listed a family's 15 dependencies including the family
+  itself, verified the final pack, imported into a collection and checked
+  unreviewed status and historical provenance. After restart the walk
+  still rendered to the same SHA-256.
+- A larger transfer carried 29 revisions, including three revisions
+  of the same nested design, a chain and an archived AAC container.
+  Exporting the original M4A after import matched its SHA-256. Two copies
+  of a take shared one file in the pack and created distinct local IDs.
+  A mismatched region hash rolled back the import, leaving asset and
+  document counts unchanged. Rejected an altered manifest and a member
+  path outside the package.
+- No paid generation, hardware recording, native file picker or cross-OS
+  desktop import was exercised for this milestone.
+
 # Ordered reviews and delivery v0.13.0 (2026-12-17)
 
 - Ran typecheck and production builds on Windows x64 and Ubuntu WSL.

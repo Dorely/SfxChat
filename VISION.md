@@ -1,6 +1,6 @@
 # SfxChat vision
 
-SfxChat is an local music and sound-design workstation, with optional provider generation, for turning an idea into editable music, usable game audio, and voice, then keeping the results organized and easy to find.
+SfxChat is a local music and sound-design workstation, with optional provider generation, for turning an idea into editable music, usable game audio, and voice, then keeping the results organized and easy to find.
 
 External agents should combine sound-design knowledge with skill in prompting AI audio services. Users should be able to describe a need, explore alternatives, audition results, give feedback, refine a sound, and save it into a useful library without manually coordinating disconnected tools.
 
@@ -62,7 +62,8 @@ help them navigate long recordings and select exact regions.
 Build reversible processing chains, named regions, sample pools and layered recipes.
 Expose sample and millisecond timing, physical and spectral transformations, seeded
 event generators, macro controls and modulation. Render repeatable sound families,
-test them in context and deliver engine-neutral packs. Every production operation
+test them in context and deliver engine-neutral packs. Editable recipes can
+move between projects and machines with their sources and credits intact. Every production operation
 has a manual equivalent with the same underlying data.
 
 ## Agent sound workbench
