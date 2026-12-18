@@ -1,3 +1,4 @@
+import { useEditor } from './WorkshopNavigation';
 import { useEffect, useState } from 'react';
 import type { AudioPreview, MapPage, Reel, WindowStats } from '../shared/discovery';
 import type { DocumentRecord } from '../shared/documents';
@@ -11,12 +12,14 @@ type Cuts = { regions:Region[]; sampleRate:number; truncated:boolean; poolId?:st
 const fresh = { name:'', channel:'all', role:'other', fadeInMs:1, fadeOutMs:4, reverse:false, normalize:false,
   gainDb:0,snapMs:0,preMs:0,postMs:0,notes:'',verdict:'unreviewed',tags:[],markers:[] } satisfies Partial<RegionSpec>;
 export default function Samples({ projectId, assets, selected, select, queued }: PanelProps) {
-  const asset = assets.find(a => a.id === selected && a.format !== 'mid') ?? assets.find(a => a.format !== 'mid');
+  const [sourceId,setSource]=useState(selected);
+  const asset = assets.find(a => a.id === sourceId && a.format !== 'mid') ?? assets.find(a => a.format !== 'mid');
   const id = asset?.id ?? '';
   const [analysis, setAnalysis] = useState<AudioAnalysis>(), [problem, setProblem] = useState('');
   const [record, setRecord] = useState<DocumentRecord<Region>>(), [archived, showArchived] = useState(false);
   const {list,error} = useDocuments(projectId,'sample',archived);
   const [region, setRegion] = useState<RegionSpec>({ ...fresh,assetId:id });
+  const [baseline,remember]=useState(JSON.stringify(region));
   const [tags, setTags] = useState(''), [markers, setMarkers] = useState('[]');
   const [map, setMap] = useState<MapPage>(), [reel, setReel] = useState<Reel>(), [jump, setJump] = useState<number>();
   const [strategy, rank] = useState('diverse'), [windowMs, setWindow] = useState(300), [count, limit] = useState(8);
@@ -35,22 +38,30 @@ export default function Samples({ projectId, assets, selected, select, queued }:
     if (!id) return;
     let active = true;
     if (id !== selected) select(id);
+    if (!region.assetId) {const initial={...fresh,assetId:id};setRegion(initial);remember(JSON.stringify(initial));}
     setAnalysis(undefined); setProblem(''); zoom(undefined); setMap(undefined); setReel(undefined); setCuts(undefined);
     window.sfx.analyzeAudio(id,{bins:300}).then(next => {
       if (active) setAnalysis(next);
     }).catch(e => { if (active) setProblem(message(e)); });
     return () => { active = false; };
   },[id]);
-  const reset = (assetId:string) => {
-    select(assetId); setRecord(undefined); setRegion({...fresh,assetId});
+  const reset = (assetId:string,range?:{startFrame:number;endFrame:number}) => {
+    const next={...fresh,assetId,...range};
+    setSource(assetId); select(assetId); setRecord(undefined); setRegion(next);remember(JSON.stringify(next));
     setMarkers('[]'); setTags(''); setPreview(undefined);
   };
   const load = (doc:DocumentRecord<Region>) => {
     const { assetId, startFrame, endFrame, requested } = doc.content;
-    select(assetId); setRecord(doc); setPreview(undefined);
-    setRegion({ ...requested,assetId,startFrame,endFrame,startSeconds:undefined,endSeconds:undefined,preMs:0,postMs:0,snapMs:0 });
+    setSource(assetId); select(assetId); setRecord(doc); setPreview(undefined);
+    const next={ ...requested,assetId,startFrame,endFrame,startSeconds:undefined,endSeconds:undefined,preMs:0,postMs:0,snapMs:0 };
+    setRegion(next);remember(JSON.stringify(next));
     setTags(doc.tags.join(', ')); setMarkers(JSON.stringify(doc.content.markers)); setTab('Edit');
   };
+  const dirty=JSON.stringify(region)!==baseline || tags!==(record?.tags.join(', ')??'') || markers!==JSON.stringify(record?.content.markers??[]);
+  useEditor('Samples',record,dirty,busy,load,{assetIds:id?[id]:[],
+    range:analysis && Number.isSafeInteger(first) && Number.isSafeInteger(last) && first>=0 && last>first && last<=analysis.totalFrames?
+      {assetId:id,startFrame:first,endFrame:last,sampleRate:rate}:undefined
+  },r=>{reset(r.assetId,{startFrame:r.startFrame,endFrame:r.endFrame});setTab('Edit');});
   const choose = (w:Pick<WindowStats,'startFrame'|'endFrame'>, name = '') => {
     setRecord(undefined); setPreview(undefined); setMarkers('[]');
     update({startFrame:w.startFrame,endFrame:w.endFrame, name, markers:[], loop:undefined});
@@ -86,10 +97,15 @@ export default function Samples({ projectId, assets, selected, select, queued }:
     <section className="wk-panel">
       <div className="wk-fields">
         <SourceChoice assets={assets} value={id} change={reset}/>
-        <label>Saved sample<select value={record?.id ?? ''} onChange={e => {
-          const key = e.target.value;
-          if (!key) reset(id); else void run(async () => load(await workbench('workshop_get',{projectId,id:key})));
-        }}><option value="">New region</option>{list.map(item => <option key={item.id} value={item.id}>{item.name} · v{item.revision}</option>)}</select></label>
+        {selected && id!==selected && assets.some(a=>a.id===selected && a.format!=='mid') &&
+          <button className="mini-button" onClick={()=>reset(selected)}>Use selected sound</button>}
+        <label>Saved sample<select value={record?record.id+'/'+record.revision:''} onChange={e => {
+          const [key,rev] = e.target.value.split('/');
+          if (!key) reset(id); else void run(async () => load(await workbench('workshop_get',{projectId,id:key,revision:Number(rev)})));
+        }}><option value="">New region</option>
+        {record && !list.some(x=>x.id===record.id && x.revision===record.revision) &&
+          <option value={record.id+'/'+record.revision}>{record.name} · v{record.revision}</option>}
+        {list.map(item => <option key={item.id} value={item.id+'/'+item.revision}>{item.name} · v{item.revision}</option>)}</select></label>
         <label><input type="checkbox" checked={archived} onChange={e => showArchived(e.target.checked)}/> Show archived</label>
       </div>
       {(error || problem) && <p role="alert">{error || problem}</p>}

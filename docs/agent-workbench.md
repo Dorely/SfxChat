@@ -109,13 +109,17 @@ Use `workspace_selection` with projectId for the visible view, selected asset,
 open review and the comparison tray’s excerpts. It returns a cursor. To wait
 for a change supply that cursor as `after` and `wait` in seconds (0–1800).
 A different project or disconnected renderer yields a null selection.
+Workshop selections include the visible page and available document, layer,
+range and draft state. Use `workshop_open` to navigate to a precise result
+without playback. Check requestId, pending and the reported target before
+assuming it opened. See [editor handoffs](../resources/skill/references/workshop.md#share-an-edit-with-the-user).
 
 Operations cover projects/sessions, generation and jobs, imports, library search and
 metadata, Playground ordering, analysis, trimming/loop derivatives, spectrograms,
 bounded audio clips, cue reviews, playback status, exports, and guidance. External
 operations always carry the project/session context their schema requires. Switching
-the displayed project does not change a caller's context. Only review presentation
-intentionally switches the visible workspace. Concurrent UI switches can return
+the displayed project does not change a caller's context. Showing a review, recording brief or
+Workshop target can intentionally switch projects. Concurrent UI switches can return
 `UI_BUSY`; retry after checking status. General library operations remain independent.
 
 `generate_voice` uses the same generation envelope below. Its `input` contains exact

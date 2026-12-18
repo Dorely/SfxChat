@@ -42,6 +42,8 @@ export interface ReviewEvent { revision: number; origin: 'user' | 'agent'; at: s
 /** What review_wait returns: revisions after the cursor, the review as it is now, and whether the wait ran out. */
 export interface ReviewWait { review: ReviewBoard; events: ReviewEvent[]; cursor: number; timedOut: boolean }
 export interface WorkspaceSelection {
+  workshop?: import('./location').Location;
+  workshopDrafts?: boolean;
   projectId: string;
   sessionId: string;
   view: string;
@@ -50,7 +52,7 @@ export interface WorkspaceSelection {
   excerpts: { assetId: string; region?: import('./types').TrimInput; reference?: boolean }[];
 }
 export interface PlaybackState { status: 'stopped' | 'playing' | 'paused' | 'error'; assetId?: string; reviewId?: string; error?: string; updatedAt: string }
-export interface UiCommand { id: string; action: 'open' | 'record' | 'stop'; recordingId?: string; projectId: string; sessionId: string; reviewId?: string }
+export interface UiCommand { id: string; action: 'open' | 'record' | 'workshop' | 'stop'; workshop?:import('./location').Target; recordingId?: string; projectId: string; sessionId: string; reviewId?: string }
 export interface OperationResponse { ok: boolean; result?: unknown; error?: { code: string; message: string; details?: unknown } }
 export class WorkbenchError extends Error {
   constructor(public code: string, message: string, public details?: unknown) { super(message); }

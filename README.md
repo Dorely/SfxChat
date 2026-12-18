@@ -28,6 +28,18 @@ on Linux needs a running Secret Service keyring such as GNOME Keyring or
 KWallet; without one, SfxChat reports secure storage as unavailable instead of storing
 secrets in plain text.
 
+## Hand a sound between the editor and an agent
+
+Ask an external agent to open a saved revision, a particular design layer
+or a passage of a recording. The Workshop can show the same selection
+back to the agent, including exact frame boundaries. Playback stays under
+your control. See the [handoff examples](resources/skill/references/workshop.md#share-an-edit-with-the-user).
+
+You can leave an editor, check another tab and come back to your draft.
+When an incoming request would overwrite an edit, choose **Keep draft** or
+**Replace draft**. These drafts live in memory. Save changes before
+switching projects yourself, reloading or quitting.
+
 ## Take an editable sound to another project
 
 In **Workshop → Recipes**, choose a saved design, family, sample, pool,
@@ -38,7 +50,7 @@ prompts. Check privacy, credits and usage permissions before sharing it.
 
 To load a trusted recipe, choose its unpacked folder containing
 `recipe.json`. Use **Inspect and verify**, then **Import recipe**.
-Open the new items in the corresponding Workshop tabs. Each included
+Use **Jobs** to open the imported items in their editors. Each included
 revision gets its own editable copy. Imported sounds start unreviewed.
 [CLI workflow](resources/skill/references/workshop.md#move-an-editable-recipe)
 

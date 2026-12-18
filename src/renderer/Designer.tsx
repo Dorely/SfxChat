@@ -1,3 +1,4 @@
+import { useEditor } from './WorkshopNavigation';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import type { DocumentRecord } from '../shared/documents';
@@ -40,9 +41,11 @@ export default function Designer({assets,projectId,queued,active}:PanelProps & {
       break;
     }
   };
-  function reset(d:Design,r?:RecordOf,options?:DesignRecord) {
-    update(d);bind(r);control(performance.parse(options?.performance??{}));select(d.layers[0].id);target(options?.part??'mix');
-    seek(0);rename('');inspect(undefined);
+  function reset(d:Design,r?:RecordOf,options?:DesignRecord,focus?:string) {
+    // Pinned source references may be serialized in a different key order.
+    // Use the same parsed design for the editor and its clean comparison.
+    update(d);bind(r && {...r,content:d});control(performance.parse(options?.performance??{}));select(focus??d.layers[0].id);target(options?.part??'mix');
+    seek(0);rename('');inspect(undefined);identify('');setNotice('');
   }
   async function open(ref:DocRef,options?:DesignRecord) {
     const r=await workbench<RecordOf>('workshop_get',{projectId,...ref});
@@ -74,6 +77,8 @@ export default function Designer({assets,projectId,queued,active}:PanelProps & {
     return saved;
   }
   const changed=!record || JSON.stringify(record.content)!==JSON.stringify(design);
+  const draft=(record?changed:design!==designs[0]) || JSON.stringify(values)!==JSON.stringify(empty);
+  useEditor('Design',record,draft,busy,(r,focus)=>reset(designSpec.parse(r.content),r,undefined,focus),{part:selected});
   const reference=record && !changed?{id:record.id,revision:record.revision}:design;
   const audition={projectId,design:reference,...values};
   useEffect(()=>{listen(undefined);inspect(undefined);},[active,start,seconds,part,values,design]);
@@ -125,7 +130,7 @@ export default function Designer({assets,projectId,queued,active}:PanelProps & {
           <button className="secondary-button" disabled={busy} onClick={()=>void run(()=>save(false))}>Save new design</button>
           {record && <button className="primary-button" disabled={busy||record.archived||!changed} onClick={()=>void run(()=>save(true))}>Save revision</button>}
         </div>
-        {record && <History record={record} refresh={doc=>reset(doc.content,doc)}/>}
+        {record && <History record={record} refresh={doc=>reset(designSpec.parse(doc.content),doc)}/>}
         {status}
         {[designsList,past,samples,pools,presets].find(source=>source.error)?.error}
       </section>

@@ -1,4 +1,6 @@
 import { selection } from '../shared/workbench';
+import { workshopOpen } from '../shared/location';
+import { destination } from './destination';
 import { recipeDefinitions } from '../shared/recipe';
 import { Recipes, type RecipeCall } from './recipes';
 import { deliveryDefinitions } from '../shared/delivery';
@@ -59,10 +61,14 @@ export const operationDefinitions = {
   ...batchDefinitions,
   ...acquisitionDefinitions,
   status: { schema: obj({}), description: 'App readiness and provider status, without secrets.' },
-  guidance: { schema: obj({ topics: z.array(z.string().min(1)).min(1).max(24).optional() }), description: 'Read shared guidance by topic filename (generative, music-craft, arranging, synthesis, mixing, local-workflow, editing, or provider references). Omit topics for the compatible complete response. Hash always covers the complete guidance manifest.' },
+  guidance: { schema: obj({ topics: z.array(z.string().min(1)).min(1).max(24).optional() }), description: 'Read shared guidance by topic filename (workshop, generative, music-craft, arranging, synthesis, mixing, local-workflow, editing, or provider references). Omit topics for the compatible complete response. Hash always covers the complete guidance manifest.' },
+  workshop_open: {
+    schema: workshopOpen,
+    description: 'Navigate without playback. Choose one page, document {id,revision?} with optional top-level part ID for designs, or source {assetId,startFrame?,endFrame?} or {sampleId,revision?}. Match the returned requestId to workspace_selection.workshop.requestId and check pending. An unsaved draft requires the user to keep or replace it.'
+  },
   workspace_selection: {
     schema: obj({ ...project, after: idSchema.optional(), wait: z.number().int().min(0).max(1800).default(0) }),
-    description: 'Read the visible project’s current view, asset, review and comparison tray excerpts. Optionally wait in seconds for a new cursor after the previous one. A hidden project returns no selection.'
+    description: 'Read the visible project’s current view, asset, review, comparison tray and Workshop page, revision, part, exact sample range, draft and pending state. Optionally wait in seconds for a new cursor after the previous one. A hidden project returns no selection.'
   },
   projects_list: { schema: obj({}), description: 'List workbench projects.' },
   project_create: { schema: obj({ name: projectNameSchema }), description: 'Create a project without changing the visible project.' },
@@ -187,6 +193,7 @@ export class Operations {
     };
     if ((name === 'delivery_plan' || name === 'delivery_export') && Array.isArray(input.source?.assetIds))
       return { ...input, source:{ ...input.source,assetIds:input.source.assetIds.map(resolve) } };
+    if (name === 'workshop_open' && input.source?.assetId) return { ...input, source:{ ...input.source, assetId:resolve(input.source.assetId) } };
     if (name === 'audio_compare' && Array.isArray(input.items)) return { ...input, ...(input.background && {background:{ ...input.background, assetId:resolve(input.background.assetId) }}), items: input.items.map((i: any) => i && { ...i, assetId: resolve(i.assetId) }) };
     if (ASSET_ID_OPERATIONS.has(name)) return { ...input, id: resolve(input.id) };
     if ((name === 'recipe_plan' || name === 'recipe_export' || name === 'set_playground' || name === 'audio_check' || name === 'review_choose') && Array.isArray(input.assetIds)) return { ...input, assetIds: input.assetIds.map(resolve) };
@@ -265,6 +272,12 @@ export class Operations {
       }
       case 'status': { const settings = await s.settings(); return { version: 1, ready: true, elevenLabsReady: settings.elevenLabsReady, musicProviders: settings.musicProviders, activeMusicId: settings.activeMusicId, voiceProviders: settings.voiceProviders, activeVoiceId: settings.activeVoiceId, providerKeys: settings.providerKeys }; }
       case 'guidance': { const settings = await s.settings(); return { version: 1, hash: createHash('sha256').update(JSON.stringify(guidanceDocuments)).digest('hex'), topics: Object.keys(guidanceDocuments), documents: selectGuidance(a.topics), providers: { effects: { kind: 'elevenlabs', model: 'latest', latestModel: (await s.listAudioModels({ kind: 'effect' })).latestModel, ready: settings.elevenLabsReady }, music: settings.musicProviders, activeMusicId: settings.activeMusicId, voiceProviders: settings.voiceProviders, activeVoiceId: settings.activeVoiceId, providerKeys: settings.providerKeys }, controls: { effects: z.toJSONSchema(generationSchema), music: z.toJSONSchema(musicToolSchema), voice: z.toJSONSchema(voiceToolSchema), midi: z.toJSONSchema(midiToolSchema) } }; }
+      case 'workshop_open': {
+        const target=await destination(s,this.sampling.docs,a as z.infer<typeof workshopOpen>);
+        await this.ui.send({ action:'workshop', projectId:a.projectId,
+          sessionId:this.ui.selection(a.projectId)?.sessionId??store.ensureConversation(a.projectId), workshop:target });
+        return {status:'requested',...target};
+      }
       case 'workspace_selection': {
         const changed = () => { const current = this.ui.selection(a.projectId); return !!current && current.cursor !== a.after; };
         if (a.wait) await this.waitUntil(changed, a.wait * 1000);

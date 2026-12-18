@@ -1,3 +1,4 @@
+import { useEditor } from './WorkshopNavigation';
 import { useEffect, useState } from 'react';
 import type { AudioPreview } from '../shared/discovery';
 import type { DocumentRecord } from '../shared/documents';
@@ -24,6 +25,10 @@ export default function Process({assets,selected,projectId,queued,active}:PanelP
     const chain=doc?.content??preset;
     load(doc);rename(chain?.name??'New chain');tag(chain?.tags.join(', ')??'');edit(chain?.steps??[]);
   };
+  const baseline=record?.content;
+  const dirty=name!==(baseline?.name??'New chain') || tags!==(baseline?.tags.join(', ')??'') ||
+    JSON.stringify(steps)!==JSON.stringify(baseline?.steps??[]);
+  useEditor('Process',record,dirty,busy,r=>reset(r),{assetIds:sources.flatMap(s=>'assetId' in s?[s.assetId]:[])});
   const source=sources[0];
   const asset=source && 'assetId' in source?assets.find(a=>a.id===source.assetId):undefined;
   const recipe=asset?.processRender;

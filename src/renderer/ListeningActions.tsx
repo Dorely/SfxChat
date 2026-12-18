@@ -22,11 +22,12 @@ const Context = createContext<Actions | null>(null);
 
 export function ListeningActions({
   children,
-  sessionId, view, assetId, reviewId,
+  sessionId, view, assetId, reviewId, workshop,
   snapshot,
   open,
 }: {
   children: ReactNode;
+  workshop?:import('./WorkshopNavigation').WorkshopState;
   sessionId: string | null; view: string; assetId?: string; reviewId?: string;
   snapshot: Snapshot;
   open(id: string): void;
@@ -43,14 +44,21 @@ export function ListeningActions({
     setEditing(false);
     setError('');
   }, [projectId]);
-  const report = JSON.stringify({ projectId, sessionId, view, assetId, reviewId, excerpts: picks });
+  const reports=useRef(Promise.resolve());
+  const local=workshop?.projectId===projectId?workshop:undefined;
+  const report = JSON.stringify({ projectId, sessionId, view, assetId, reviewId, excerpts: picks,
+    workshop:view==='workshop'?local?.location:undefined, workshopDrafts:local?.unsaved || undefined });
   useEffect(() => {
     if (!projectId || !sessionId) return;
-    // Let a project switch clear the previous selection before reporting it.
+    // Coalesce related editor updates and serialize transport writes. A late
+    // reply from the previous view must never replace the newer focus.
+    let current=true;
     const timer = setTimeout(() => {
-      void window.sfx.selectionReport(JSON.parse(report)).catch(e => setError(String(e)));
-    }, 80);
-    return () => clearTimeout(timer);
+      reports.current=reports.current.then(async()=>{
+        if(current) await window.sfx.selectionReport(JSON.parse(report));
+      }).catch(e=>{if(current) setError(String(e));});
+    }, 60);
+    return () => { current=false;clearTimeout(timer); };
   }, [report, projectId, sessionId]);
   const moments = useMemo(() => {
     const byAsset = new Map<string, Moment[]>();

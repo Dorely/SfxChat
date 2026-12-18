@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { panels, editorFor, type Target } from '../shared/location';
+import { NavigationContext, PageBody, useNavigation, type WorkshopState } from './WorkshopNavigation';
+import { usePlayer } from './audition';
 import type { Asset, Snapshot } from '../shared/types';
 import type { Attribution, RecordingRequest } from '../shared/acquisition';
 import { isBusy, type WorkshopJob } from '../shared/workshop';
@@ -14,9 +17,10 @@ import Pools from './Pools';
 import Recorder from './Recorder';
 import './workshop.css';
 
-type Page = 'Record' | 'Import' | 'Samples' | 'Pools' | 'Process' | 'Design' | 'Families' | 'Audition' | 'Delivery' | 'Recipes' | 'Jobs';
-const pages: Page[] = ['Record', 'Import', 'Samples', 'Pools', 'Process', 'Design', 'Families', 'Audition', 'Delivery', 'Recipes', 'Jobs'];
 export interface WorkshopProps {
+  visible:boolean;
+  target?:Target;
+  onLocation(state:WorkshopState):void;
   snapshot: Snapshot;
   selected?: string;
   select(id: string): void;
@@ -113,7 +117,7 @@ function Import({ projectId, queued }: { projectId: string; queued(job: Workshop
   </div>;
 }
 
-export function Jobs({ projectId, jobs, inspect, children }: { projectId: string; jobs: WorkshopJob[]; inspect(id: string): void; children?: ReactNode }) {
+export function Jobs({ projectId, jobs, inspect, open, children }: { open(target:Target):void; projectId: string; jobs: WorkshopJob[]; inspect(id: string): void; children?: ReactNode }) {
   const [error, setError] = useState('');
   return <section className="wk-stack">
     {children}
@@ -127,6 +131,10 @@ export function Jobs({ projectId, jobs, inspect, children }: { projectId: string
       {job.operation==='delivery_export' && job.result && <p>{Number(job.result.clips)} clips · {Number(job.result.files)} files · {Number(job.result.reused)} reused · {(Number(job.result.bytes)/1048576).toFixed(2)} MiB</p>}
       {job.operation==='recipe_export' && job.result && <p>{Number(job.result.documents)} revisions · {Number(job.result.files)} files · {(Number(job.result.bytes)/1048576).toFixed(2)} MiB</p>}
       {job.operation==='recipe_import' && job.result && Array.isArray(job.result.documents) && <p>{job.result.documents.length} editable revisions · {job.assetIds.length} included sounds</p>}
+      {job.operation==='recipe_import' && !!job.result?.roots && <div className="wk-row">
+        {(job.result.roots as {documents:(NonNullable<Target['document']> & {name:string})[]}).documents.map(({id,kind,revision,name})=>
+          <button key={id} className="mini-button" onClick={()=>open({page:editorFor[kind],document:{id,kind,revision},requestId:crypto.randomUUID()})}>Open {kind} · {name}</button>)}
+      </div>}
       {job.error && <p role="alert">{job.error}</p>}
       {job.notes.map((note,i) => <p key={i}>{note}</p>)}
       <div className="wk-row">{job.assetIds.map((id,i) => <button className="mini-button" key={id} onClick={() => inspect(id)}>Inspect {i + 1}</button>)}</div>
@@ -138,7 +146,16 @@ export function Jobs({ projectId, jobs, inspect, children }: { projectId: string
 export default function Workshop(props: WorkshopProps) {
   const { snapshot, recordingId, commandId, onBusy, inspect } = props;
   const projectId = snapshot.activeProjectId;
-  const [page, setPage] = useState<Page>('Record'), [busy, lock] = useState(false);
+  const {visible,target,onLocation}=props;
+  const {page,navigate:setPage,context,banner,open}=useNavigation(projectId,'Record',target,onLocation);
+  const [busy, lock] = useState(false);
+  const player=usePlayer();
+  const area=useRef<HTMLElement>(null);
+  useEffect(()=>{
+    if(!visible) return;
+    player.stop();
+    if(area.current) area.current.scrollTop=0;
+  },[page,visible,player,target?.requestId]);
   const [jobs, setJobs] = useState<WorkshopJob[]>([]), [requests, setRequests] = useState<RecordingRequest[]>([]);
   const [error, setError] = useState(''), [selected, select] = useState(recordingId);
   const serial = useRef(0);
@@ -146,6 +163,7 @@ export default function Workshop(props: WorkshopProps) {
     if (recordingId) { setPage('Record'); select(recordingId); }
   }, [recordingId, commandId]);
   useEffect(() => {
+    if(!visible) return;
     const refresh = () => {
       const token = ++serial.current;
       Promise.all([workbench<WorkshopJob[]>('workshop_jobs', { projectId, limit: 40 }), workbench<RecordingRequest[]>('recording_list', { projectId, status: 'all' })]).then(([next, briefs]) => {
@@ -155,26 +173,27 @@ export default function Workshop(props: WorkshopProps) {
     refresh();
     const unsub = window.sfx.onChanged(refresh);
     return () => { ++serial.current; unsub(); };
-  }, [projectId]);
+  }, [projectId,visible]);
   const queued = (job: WorkshopJob) => { setJobs(prior => [job, ...prior.filter(item => item.id !== job.id)]); setPage('Jobs'); };
   const panel = { projectId, assets:snapshot.assets, selected:props.selected, select:props.select, queued, inspect };
   const running = jobs.filter(isBusy).length;
-  return <section className="workshop" aria-label="Sound workshop">
+  return <NavigationContext.Provider value={context}><section ref={area} hidden={!visible} className="workshop" aria-label="Sound workshop">
     <div className="wk-heading">
       <h1>Workshop</h1>
-      <div className="wk-tabs">{pages.map(tab => <button key={tab} aria-pressed={page === tab} disabled={busy && page !== tab} onClick={() => setPage(tab)}>{tab}{tab === 'Jobs' && running > 0 ? ' · ' + running : ''}</button>)}</div>
+      <div className="wk-tabs">{panels.map(tab => <button key={tab} aria-pressed={page === tab} disabled={busy && page !== tab} onClick={() => setPage(tab)}>{tab}{tab === 'Jobs' && running > 0 ? ' · ' + running : ''}</button>)}</div>
     </div>
     {error && <p role="alert">{error}</p>}
-    {page === 'Record' && <Recorder projectId={projectId} requests={requests} selected={selected} select={select} assets={snapshot.assets} onBusy={state => { lock(state); onBusy(state); }} inspect={inspect} />}
-    {page === 'Import' && <Import projectId={projectId} queued={queued} />}
-    {page === 'Samples' && <Samples {...panel}/>}
-    {page === 'Pools' && <Pools {...panel}/>}
-    <div hidden={page!=='Process'}><Process key={projectId} {...panel} active={page==='Process'}/></div>
-    <div hidden={page!=='Design'}><Designer key={projectId} {...panel} active={page==='Design'}/></div>
-    <div hidden={page!=='Families'}><Families key={projectId} {...panel} active={page==='Families'}/></div>
-    <div hidden={page!=='Audition'}><AuditionSets key={projectId} {...panel} jobs={jobs} active={page==='Audition'}/></div>
-    <div hidden={page!=='Delivery'}><Delivery key={projectId} {...panel} jobs={jobs} reviews={snapshot.reviews} active={page==='Delivery'}/></div>
-    <div hidden={page!=='Recipes'}><Recipes key={projectId} {...panel} jobs={jobs} active={page==='Recipes'}/></div>
-    {page === 'Jobs' && <Jobs projectId={projectId} jobs={jobs} inspect={inspect} />}
-  </section>;
+    {banner}
+    {visible && page === 'Record' && <Recorder projectId={projectId} requests={requests} selected={selected} select={select} assets={snapshot.assets} onBusy={state => { lock(state); onBusy(state); }} inspect={inspect} />}
+    <PageBody active={visible && page==='Import'}><Import projectId={projectId} queued={queued}/></PageBody>
+    <PageBody active={visible && page==='Samples'}><Samples {...panel}/></PageBody>
+    <PageBody active={visible && page==='Pools'}><Pools {...panel}/></PageBody>
+    <PageBody active={visible && page==='Process'}><Process {...panel} active={visible && page==='Process'}/></PageBody>
+    <PageBody active={visible && page==='Design'}><Designer {...panel} active={visible && page==='Design'}/></PageBody>
+    <PageBody active={visible && page==='Families'}><Families {...panel} active={visible && page==='Families'}/></PageBody>
+    <PageBody active={visible && page==='Audition'}><AuditionSets {...panel} jobs={jobs} active={visible && page==='Audition'}/></PageBody>
+    <PageBody active={visible && page==='Delivery'}><Delivery {...panel} jobs={jobs} reviews={snapshot.reviews} active={visible && page==='Delivery'}/></PageBody>
+    <PageBody active={visible && page==='Recipes'}><Recipes {...panel} jobs={jobs} active={visible && page==='Recipes'}/></PageBody>
+    {page === 'Jobs' && <Jobs projectId={projectId} jobs={jobs} inspect={inspect} open={open}/>}
+  </section></NavigationContext.Provider>;
 }

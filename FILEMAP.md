@@ -7,6 +7,8 @@ is recorded in [verification](docs/verification.md).
 
 | Path | Ownership |
 | --- | --- |
+| [src/shared/location.ts](src/shared/location.ts), [src/main/destination.ts](src/main/destination.ts) | Workshop selection, revision and range resolution for navigation. |
+| [src/renderer/WorkshopNavigation.tsx](src/renderer/WorkshopNavigation.tsx) | Editor focus reports, draft protection and pinned handoffs. |
 | [src/shared/recipe.ts](src/shared/recipe.ts), [src/renderer/Recipes.tsx](src/renderer/Recipes.tsx) | Recipe operations, inventory and editable transfer UI with historical asset details. |
 | [src/main/recipes.ts](src/main/recipes.ts), [recipe-pack.ts](src/main/recipe-pack.ts) | Collect revisions and materials, validate manifests, export and inspect recipes. |
 | [src/main/recipe-links.ts](src/main/recipe-links.ts), [recipe-import.ts](src/main/recipe-import.ts) | Typed dependency traversal, verified material staging, fresh project IDs and transactional registration. |

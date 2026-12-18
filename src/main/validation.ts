@@ -1,3 +1,4 @@
+import { workshopLocation } from '../shared/location';
 import { installationSchema } from '../shared/workbench';
 import { z } from 'zod';
 import { MUSIC_DURATION_MAX_MS, MUSIC_DURATION_MIN_MS } from '../shared/music-models';
@@ -162,6 +163,7 @@ export const commandSchemas = {
   uiAcknowledge: z.tuple([idSchema, z.string().max(2000).optional()]),
   selectionReport: z.tuple([z.object({
     projectId: idSchema, sessionId: idSchema, view: z.string().max(40), assetId: idSchema.optional(), reviewId: idSchema.optional(),
+    workshop:workshopLocation.optional(),workshopDrafts:z.boolean().optional(),
     excerpts: z.array(z.object({ assetId: idSchema, region: trimSchema.optional(), reference: z.boolean().optional() }).strict()).max(3)
   }).strict()]),
   playbackReport: z.tuple([idSchema, z.object({ status: z.enum(['stopped','playing','paused','error']), assetId: idSchema.optional(), reviewId: idSchema.optional(), error: z.string().max(2000).optional(), updatedAt: z.string() }).strict()]),

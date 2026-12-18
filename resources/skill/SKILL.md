@@ -15,7 +15,9 @@ editable local synthesis needs no provider, API key, or paid generation.
    through `sfxchat tools [operation]`; CLI calls use `sfxchat call <operation> --input
    <request.json>`. Select or create an explicit project. Sessions are optional job labels. The visible
    UI project is not the agent's workflow context. Read `workspace_selection`
-   with projectId for a user-selected asset, review or comparison tray. Pass
+   with projectId for a user-selected asset, review, comparison tray, Workshop
+   revision, part or range. Use `workshop_open` to show a specific editor when
+   sharing a result. Respect pending drafts and keep playback user-controlled. Pass
    `after` with its cursor and `wait` in seconds to wait for the next selection.
    Append `--media-out <new-file>` for WAV listening copies or PNG spectrograms.
    Use your host's audio input for listening and remove scratch files afterward.

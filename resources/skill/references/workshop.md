@@ -8,6 +8,35 @@ Use `workshop_jobs` to reconnect and `workshop_cancel` to stop work. Check
 outputs before starting a different request. Reusing the same requestId and
 arguments recovers the previous job. No workshop job purchases audio.
 
+## Share an edit with the user
+
+Use `workspace_selection` with projectId. With no connected editor for this
+project, selection is null. Otherwise read selection.workshop when the view
+is workshop. A sample range gives assetId, startFrame, endFrame (exclusive)
+and sampleRate. Use those first three fields to request the same source.
+For a saved document pass id and revision to `workshop_get`. A draft may
+differ from the saved data. Only focus metadata crosses this boundary.
+
+To show the user a result, use `workshop_open` with projectId and one of
+these targets. Substitute real IDs.
+
+- `{"page":"Record"}` or any panel from the tool schema.
+- `{"source":{"assetId":"…","startFrame":1200,"endFrame":6400}}`.
+  Seconds are also accepted. The result gives the resolved frame range.
+- `{"document":{"id":"…","revision":2},"part":"earth"}`.
+  Omit revision to pin the latest. Only designs take part, a top-level
+  layer, group, return or master ID. Focusing a layer leaves the mix intact.
+- `{"source":{"sampleId":"…","revision":1}}` opens a saved sample.
+
+A response of requested means the interface accepted navigation. Read
+`workspace_selection` again, matching workshop.requestId with the response.
+Wait for pending to clear and verify the actual document or range and any
+error. Use the last selection.cursor as after with a bounded wait in seconds
+to follow changes. If a draft is pending, leave the decision to the user.
+Keeping the draft clears the request ID. A different project can return
+UI_BUSY while workshopDrafts is set. Continue background work in its explicit
+project. Never loop on an open command or treat navigation as listening.
+
 ## Find source material
 
 Use `ingest_media` with sources such as

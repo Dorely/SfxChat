@@ -1,3 +1,4 @@
+import { useEditor } from './WorkshopNavigation';
 import { useState } from 'react';
 import { z } from 'zod';
 import { profiles, profileSpec, type Profile, type DeliveryPlan, type DeliverySource } from '../shared/delivery';
@@ -48,6 +49,7 @@ export default function Delivery(props:SetProps & {reviews:ReviewBoard[]}) {
   const key=JSON.stringify(input);
   const plan=result?.key===key?result.plan:undefined;
   const reset=(doc:Saved)=>{bind(doc);change(doc.content);};
+  useEditor('Delivery',record,record?!same:profile!==profiles[0],busy,reset,{assetIds:mode==='Sounds'?assetIds:undefined});
   const update=(p:Profile)=>{
     if(p.encoding==='original') p={...p,level:'keep',channels:'source',layout:'files'};
     if(['ogg','m4a'].includes(p.encoding)) p={...p,layout:'files'};

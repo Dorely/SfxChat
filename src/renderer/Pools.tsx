@@ -1,3 +1,4 @@
+import { useEditor } from './WorkshopNavigation';
 import { useEffect, useState } from 'react';
 import type { DocumentRecord } from '../shared/documents';
 import type { AudioPreview } from '../shared/discovery';
@@ -32,6 +33,9 @@ export default function Pools({projectId,assets,queued,selected}:PanelProps) {
     (pinned[source.sampleId + '/' + source.revision] ?? samples.list.find(s => s.id === source.sampleId && s.revision === source.revision)?.name ?? source.sampleId.slice(0,8)) + ' · v' + source.revision;
   const update = (patch:Partial<Pool>) => set({...draft,...patch});
   const load = (next?:DocumentRecord<Pool>) => { setDoc(next); set(next?.content ?? empty); tag(next?.tags.join(', ') ?? ''); sequence([]); };
+  const initial=doc?.content??empty;
+  const dirty=JSON.stringify(draft)!==JSON.stringify(initial) || tags!==initial.tags.join(', ');
+  useEditor('Pools',doc,dirty,busy,load,{assetIds:draft.items.flatMap(x=>'assetId' in x.source?[x.source.assetId]:[])});
   const add = (source:SourceRef) => update({items:[...draft.items,{source,low:0,high:1,gainDb:0,pitch:0,weight:1}]});
   const request = () => ({projectId, requestId:crypto.randomUUID()});
   const previewSource = (source:SourceRef) => void run(async () => audio(await workbench('sample_preview',{projectId,source})));

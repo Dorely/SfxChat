@@ -66,6 +66,22 @@ read the renderer’s scoped asset, view, review and comparison tray via
 `workspace_selection`. A cursor changes when the selection changes. Reporting
 is debounced and unavailable after disconnect. Only a user can start playback.
 
+`workshop_open` validates the requested project and resolves one destination
+to a page, immutable document pin or exact decoded range. A design can also
+specify a named part. The main process issues a correlation ID. The renderer
+checks for unsaved edits before changing projects, then acknowledges navigation.
+It loads the pinned revision through `workshop_get`, ignores superseded reads
+and reports the actual editor focus and pending status. CLI selection exposes
+only metadata. A user can keep a draft and cancel the pending request or
+explicitly replace the draft. Recipe import shortcuts use the same path.
+
+Visited editors stay mounted within the current project, with document list
+subscriptions paused when hidden. Recording is mounted only when visible
+and still blocks leaving during capture. Drafts, including pending JSON
+edits, are transient. They are not restored after a manual project switch,
+reload or exit. Background operations have no need to switch the visible
+workspace.
+
 ## Procedural gestures and voices
 
 An optional layer event pattern replaces its simple repeat. The planner

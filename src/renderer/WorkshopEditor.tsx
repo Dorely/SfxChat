@@ -4,6 +4,7 @@ import type { DocumentHeading } from '../shared/documents';
 import type { SourceRef } from '../shared/samples';
 import type { Asset } from '../shared/types';
 import { Choice, NumberField } from './WorkshopControls';
+import { useBufferedEdit } from './WorkshopNavigation';
 import { message } from './workbench';
 
 export function JsonEditor<T>({value,apply,label='Advanced JSON',schema}:{
@@ -11,13 +12,14 @@ export function JsonEditor<T>({value,apply,label='Advanced JSON',schema}:{
 }) {
   const snapshot=JSON.stringify(value,null,2);
   const [text,edit]=useState(snapshot), [error,report]=useState('');
-  useEffect(()=>{edit(snapshot);report('');},[snapshot]);
+  const version=useBufferedEdit(text!==snapshot);
+  useEffect(()=>{edit(snapshot);report('');},[snapshot,version]);
   return <details>
     <summary>{label}</summary>
     <label>{label}<textarea className="wk-json" spellCheck={false} rows={Math.min(22,Math.max(4,text.split('\n').length))} value={text} onChange={e=>edit(e.target.value)}/></label>
     <div className="wk-row">
       <button className="mini-button" onClick={()=>{
-        try { apply(schema.parse(JSON.parse(text)));report(''); }
+        try { const next=schema.parse(JSON.parse(text));apply(next);edit(JSON.stringify(next,null,2));report(''); }
         catch(e) { report(message(e).slice(0,1200)); }
       }}>Apply JSON</button>
       <button className="mini-button" onClick={()=>{edit(snapshot);report('');}}>Reset text</button>
@@ -55,11 +57,12 @@ export interface Field {
 function Values({label,values,apply}:{label:string;values:number[];apply(v:number[]):void}) {
   const snapshot=values.join(', ');
   const [list,set]=useState(snapshot),[error,report]=useState(false);
-  useEffect(()=>{set(snapshot);report(false);},[snapshot]);
+  const version=useBufferedEdit(list!==snapshot);
+  useEffect(()=>{set(snapshot);report(false);},[snapshot,version]);
   return <label>{label}<input value={list} onChange={e=>set(e.target.value)} onBlur={()=>{
     const nums=list.trim()?list.split(',').map(Number):[];
     const bad=nums.some(x=>!Number.isFinite(x));
-    report(bad);if(!bad) apply(nums);
+    report(bad);if(!bad) {set(nums.join(', '));apply(nums);}
   }}/>{error && <span role="alert">Use comma-separated numbers.</span>}</label>;
 }
 const labelOf=(key:string)=>key.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase()).replace(/Db\b/,'dB').replace(/Ms\b/,'ms').replace(/Hz\b/,'Hz');

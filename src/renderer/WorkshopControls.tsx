@@ -4,6 +4,7 @@ import type { AudioPreview } from '../shared/discovery';
 import type { Asset } from '../shared/types';
 import type { WorkshopJob } from '../shared/workshop';
 import { workbench, message } from './workbench';
+import { usePanelActive } from './WorkshopNavigation';
 import { usePlayback, usePlayer } from './audition';
 
 export interface PanelProps {
@@ -26,9 +27,11 @@ export function useAction() {
   return { busy, run, status, setNotice };
 }
 export function useDocuments(projectId: string, kind?: DocKind, archived = false, query = '') {
+  const active=usePanelActive();
   const [list, setList] = useState<DocumentHeading[]>([]);
   const [error, setError] = useState('');
   useEffect(() => {
+    if(!active) return;
     let version = 0;
     const refresh = async () => {
       const current = ++version;
@@ -46,7 +49,7 @@ export function useDocuments(projectId: string, kind?: DocKind, archived = false
     void refresh();
     const unsub = window.sfx.onChanged(() => void refresh());
     return () => { ++version; unsub(); };
-  }, [projectId, kind, archived, query]);
+  }, [projectId, kind, archived, query, active]);
   return {list,error};
 }
 export function SourceChoice({ assets, value, change, label = 'Source', empty, includeMidi = false }: {
@@ -73,6 +76,7 @@ export function Choice<T extends string>({label,value,options,change}:{label:str
 export function History<T>({ record, refresh }: { record:DocumentRecord<T>; refresh(record:DocumentRecord<T>):void }) {
   const [history, setHistory] = useState<DocumentHeading[]>([]), {run,status,busy} = useAction();
   const {projectId,id,revision:expectedRevision} = record;
+  useEffect(()=>setHistory([]),[id,expectedRevision]);
   const restore = (revision?: number) => void run(async () => {
     const latest = revision ? await workbench<DocumentRecord<T>>('workshop_restore',{projectId,id,expectedRevision,revision})
       : await workbench<DocumentRecord<T>>('workshop_archive',{projectId,id,expectedRevision,archived:!record.archived});

@@ -1,3 +1,4 @@
+import { useEditor } from './WorkshopNavigation';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { contextSpec, scenarios, type Context, type Simulation } from '../shared/context';
@@ -27,6 +28,7 @@ export default function AuditionSets(props:SetProps) {
   const patch=(input:Partial<Context>)=>change({...scene,...input});
   const saved=record && JSON.stringify(scene)===JSON.stringify(record.content)?{id:record.id,revision:record.revision}:undefined;
   const reset=(next:Scene)=>{change(next.content);bind(next);};
+  useEditor('Audition',record,record?!saved:scene!==initial,busy,reset,{assetIds});
   const select=(assetIds:string[])=>patch({assetIds,loops:undefined});
   const save=(revise:boolean)=>void run(async()=>{
     const result=await workbench<Scene>('context_save',{projectId,context:scene,...(revise?{id:record!.id,expectedRevision:record!.revision}:{})});

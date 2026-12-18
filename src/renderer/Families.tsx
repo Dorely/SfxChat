@@ -1,3 +1,4 @@
+import { useEditor } from './WorkshopNavigation';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import type { Design, DocRef } from '../shared/design';
@@ -54,6 +55,7 @@ export default function Families({projectId,active,queued}:PanelProps & {active:
     bind(result);update(result.content);setNotice('Saved '+result.name+' · v'+result.revision);
   }
   const saved=record && JSON.stringify(family)===JSON.stringify(record.content)?{id:record.id,revision:record.revision}:undefined;
+  useEditor('Families',record,!!family && !saved,busy,reset);
   const inspect=()=>void run(async()=>{
     const result=await workbench<FamilyPlan>('family_plan',{projectId,family:saved??family,generation});
     select(result.takes.map(t=>t.index));setPlan(result);

@@ -1,3 +1,30 @@
+# Workshop handoff v0.15.0 (2026-12-17)
+
+- Ran typecheck and production builds on Windows and Ubuntu WSL. Checked
+  Windows CLI help and the bundled media version. The WSL CLI listed
+  125 operations, returned the workshop_open schema and supplied the
+  updated Workshop guidance. Used the real browser development host.
+- Opened all seven document kinds from the CLI. Verified that time bounds
+  0.05 to 0.15 s resolved to frames [2205, 6615) at 44.1 kHz in both
+  the CLI and sample editor. Checked an earlier sample revision and moved
+  to the latest one in the picker. Checked the recipe import shortcut in
+  another project, including a clean design ready to render.
+- Opened Bramble revision 3 on grit. Selected earth in the timeline and
+  received it with a waiting workspace_selection call. Opened master
+  in the imported design. Invalid parts, mixed destinations, inaccessible
+  project documents and out-of-bounds ranges were rejected. A cross-project
+  review still opened in Playground with playback stopped.
+- Kept an unsaved design across tabs, tested both draft choices, protected
+  unapplied JSON and blocked agent project switches during edits. Fixed a
+  spurious dirty design after parsing saved references. Fixed out-of-order
+  reports while reopening a hidden editor. With a sample draft hidden on
+  the Effects tab, the CLI saw UI_BUSY across projects and a pending request
+  in the same project. A waiting CLI saw the same request ID and [1200, 6400)
+  once the edit was explicitly replaced.
+- Restored the previous active project in WSL, closed the tab, confirmed a
+  null selection after disconnect and shut down the host. No paid calls,
+  microphone capture or native Windows UI checks for this milestone.
+
 # Portable recipes v0.14.0 (2026-12-17)
 
 - Ran typecheck and production builds on Windows and Ubuntu WSL. Checked
